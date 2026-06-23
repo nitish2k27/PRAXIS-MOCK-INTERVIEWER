@@ -22,7 +22,9 @@ export default function SessionDetail({ user: _user }: { user: Me }) {
         <h1 className="text-2xl font-semibold mb-6">Screening result</h1>
         {session.isLoading && <div className="text-slate-500">Loading…</div>}
         {session.isError && (
-          <div className="text-red-600 text-sm">Could not load this session.</div>
+          <div className="text-red-600 text-sm">
+            Could not load this session.
+          </div>
         )}
         {session.data && (
           <div className="rounded border bg-white p-6">

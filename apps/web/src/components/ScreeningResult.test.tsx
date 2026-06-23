@@ -16,8 +16,20 @@ function makeSession(overrides: Partial<SessionDetail> = {}): SessionDetail {
     config_json: {
       competency_map: {
         competencies: [
-          { name: "python", weight: 0.6, covered: true, coverage: 1.0, evidence: "python" },
-          { name: "api design", weight: 0.4, covered: false, coverage: 0.1, evidence: null },
+          {
+            name: "python",
+            weight: 0.6,
+            covered: true,
+            coverage: 1.0,
+            evidence: "python",
+          },
+          {
+            name: "api design",
+            weight: 0.4,
+            covered: false,
+            coverage: 0.1,
+            evidence: null,
+          },
         ],
         coverage_score: 0.6,
       },
@@ -44,9 +56,7 @@ describe("ScreeningResult", () => {
     expect(screen.getByText("faang-structured")).toBeInTheDocument();
     expect(screen.getByText("python")).toBeInTheDocument();
     expect(screen.getByText("api design")).toBeInTheDocument();
-    expect(
-      screen.getByText(/good must-have coverage/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/good must-have coverage/i)).toBeInTheDocument();
   });
 
   it("orders competencies by weight descending", () => {

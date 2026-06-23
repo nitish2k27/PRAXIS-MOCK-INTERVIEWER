@@ -59,7 +59,9 @@ export default function NewInterview({ user: _user }: { user: Me }) {
         </section>
 
         <section className="mb-6">
-          <label className="block text-sm font-medium mb-2">Job description</label>
+          <label className="block text-sm font-medium mb-2">
+            Job description
+          </label>
           <textarea
             className="w-full border rounded p-2 mb-2"
             rows={6}

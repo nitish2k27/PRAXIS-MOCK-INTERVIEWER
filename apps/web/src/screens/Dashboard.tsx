@@ -24,12 +24,18 @@ export default function Dashboard({ user }: { user: Me }) {
       </header>
 
       <div className="max-w-4xl mx-auto px-6 py-8">
-        <div className="mb-6">
+        <div className="mb-6 flex gap-2">
           <Link
             to="/new"
             className="inline-block px-4 py-2 rounded bg-slate-900 text-white hover:bg-slate-800"
           >
             Start a new interview
+          </Link>
+          <Link
+            to="/voice-test"
+            className="inline-block px-4 py-2 rounded border hover:bg-slate-100"
+          >
+            Voice test
           </Link>
         </div>
 

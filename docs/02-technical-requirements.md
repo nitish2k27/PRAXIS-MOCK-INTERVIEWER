@@ -102,3 +102,4 @@ praxis/
 | init | ChromaDB over Weaviate | simplest for solo build at this scale |
 | init | LoRA scorer over scoring with the main LLM | latency + consistency in the real-time loop |
 | Phase 1 | `pdfplumber` (PDF) + `docx2txt` (DOCX) for resume/JD text extraction | referenced in docs/01/03 but absent from the locked list; both are lightweight, pure-Python, behind the storage/ingestion layer (no provider lock-in) |
+| Phase 2 | `faster-whisper` + `silero-vad` (STT/VAD) and `piper-tts` (TTS) as the concrete local voice stack | the engines are already named in §1; recorded here as concrete deps. All free/local — ElevenLabs/Deepgram stay adapter swaps behind config flags only (NFR-19), not built |

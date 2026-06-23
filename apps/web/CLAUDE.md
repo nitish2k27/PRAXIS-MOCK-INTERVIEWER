@@ -30,12 +30,15 @@ panel, history/report views. Read the root `CLAUDE.md` first.
 - Dev: `npm run dev`
 - Quality gate: `tsc --noEmit && npm run lint && npm run test`
 
-## Phase 1 scope here (Ingestion & screening — light surfacing)
-Phase 0 (sign-in, dashboard with history list, resume/JD upload form) is **done**. The
-backend is the heavy part of Phase 1; the web job is only to make the screening result
-**visible**:
-- After upload, call `POST /screening {resume_id, jd_id}` (React Query mutation).
-- Render the result on session detail and the dashboard: fit score + band, resolved
-  company archetype, top weighted competencies, and the fit rationale.
-- Server stays the source of truth; cache via React Query, no browser storage of app data.
-- No interview/voice UI, no Monaco yet — those are Phase 2+.
+## Phase 2 scope here (Voice layer — minimal client)
+Phase 0 (sign-in, dashboard, upload) and Phase 1 (screening surfacing) are **done**. The
+backend is the heavy part of Phase 2; the web job is a **minimal "voice test" screen** to
+prove the spoken round-trip — not the full interview UI (that is Phase 3):
+- Capture mic via Web Audio API / MediaRecorder; stream `audio_chunk` over a native
+  WebSocket to the session endpoint.
+- Play incoming `tts_chunk`; show clear listening / speaking / thinking state.
+- Client-side barge-in: when the user starts speaking, immediately stop interviewer audio.
+- Surface the per-turn latency breakdown returned in `state_update`.
+- Keep one typed WS message module mirroring the backend contract (docs/01 §10).
+- All URLs from `import.meta.env`; server is source of truth; no browser storage of app
+  data; no Monaco / report UI yet (Phase 3+).

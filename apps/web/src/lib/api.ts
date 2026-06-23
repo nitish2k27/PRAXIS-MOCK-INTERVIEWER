@@ -91,7 +91,10 @@ export function useLogout() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async () => {
-      await fetch(`${API}/auth/logout`, { method: "POST", credentials: "include" });
+      await fetch(`${API}/auth/logout`, {
+        method: "POST",
+        credentials: "include",
+      });
     },
     onSuccess: () => qc.invalidateQueries(),
   });
@@ -115,7 +118,10 @@ export function useUploadResume() {
 
 export function useUploadJD() {
   return useMutation({
-    mutationFn: async (input: { rawText?: string; file?: File }): Promise<{ id: string }> => {
+    mutationFn: async (input: {
+      rawText?: string;
+      file?: File;
+    }): Promise<{ id: string }> => {
       const fd = new FormData();
       if (input.rawText) fd.append("raw_text", input.rawText);
       if (input.file) fd.append("file", input.file);

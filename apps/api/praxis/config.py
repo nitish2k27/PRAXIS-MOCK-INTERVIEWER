@@ -74,6 +74,31 @@ class Settings(BaseSettings):
     chroma_host: str = "localhost"
     chroma_port: int = 8001
 
+    # Voice — STT (faster-whisper, local). Phase 2.
+    stt_model_size: str = "small"
+    stt_device: str = "cpu"
+    stt_compute_type: str = "int8"
+
+    # Voice — VAD (silero-vad, local). end-of-turn = speech prob below threshold for
+    # vad_silence_ms continuous milliseconds. Phase 2.
+    vad_threshold: float = 0.5
+    vad_silence_ms: int = 700
+
+    # Voice — TTS (Piper, local default). Phase 2.
+    tts_voice_path: str = ""
+
+    # Voice — audio I/O sample rates (Hz). Phase 2.
+    audio_sample_rate: int = 16000
+    tts_sample_rate: int = 22050
+
+    # Voice — barge-in: detected speech cancels in-flight TTS within this window. Phase 2.
+    bargein_cancel_ms: int = 150
+
+    # Voice — per-turn latency budget (end-of-utterance → start of interviewer speech).
+    # NFR-1: target ≤ 1.2 s, hard ceiling 2 s. Phase 2.
+    latency_target_ms: int = 1200
+    latency_ceiling_ms: int = 2000
+
     # Scoring (Phase 6)
     lora_scorer_url: str = "http://localhost:9000"
 

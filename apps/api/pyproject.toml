@@ -27,6 +27,9 @@ dependencies = [
     "pdfplumber",
     "docx2txt",
     "websockets",
+    "faster-whisper",
+    "silero-vad",
+    "piper-tts",
 ]
 
 [project.optional-dependencies]
@@ -73,6 +76,9 @@ module = [
     "sentence_transformers.*",
     "pdfplumber.*",
     "docx2txt",
+    "faster_whisper.*",
+    "silero_vad.*",
+    "piper.*",
 ]
 ignore_missing_imports = true
 

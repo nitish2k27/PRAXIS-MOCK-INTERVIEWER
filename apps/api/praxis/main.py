@@ -11,6 +11,7 @@ from praxis.config import settings
 from praxis.routes.screening import router as screening_router
 from praxis.routes.sessions import router as sessions_router
 from praxis.routes.uploads import router as uploads_router
+from praxis.ws.handlers import router as ws_router
 
 app = FastAPI(title="praxis-api")
 
@@ -33,6 +34,7 @@ app.include_router(auth_router)
 app.include_router(uploads_router)
 app.include_router(sessions_router)
 app.include_router(screening_router)
+app.include_router(ws_router)
 
 
 @app.get("/health")

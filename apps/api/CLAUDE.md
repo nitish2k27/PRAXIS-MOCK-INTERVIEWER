@@ -42,28 +42,34 @@ scoring, voice adapters. Read the root `CLAUDE.md` first.
 - Migrate: `alembic revision --autogenerate -m "msg"` then `alembic upgrade head`
 - Quality gate: `ruff check . && ruff format --check . && mypy . && pytest`
 
-## Phase 1 scope here (Ingestion & screening)
-Phase 0 (auth, DB models + first migration, upload → object storage, app shell) is
-**done**. This phase turns uploaded inputs into structured, persisted state:
+## Phase 2 scope here (Voice layer)
+Phase 0 (auth, DB, upload, app shell) and Phase 1 (ingestion & screening) are **done**.
+This phase builds the spoken round-trip **infrastructure only** — NO interview logic, NO
+scoring, NO LangGraph round loop (all Phase 3). Build in this order:
 
-1. **Provider adapters first** — `orchestrator/llm.py` (`LLMAdapter` Protocol + `GroqLLM`
-   using `groq` SDK at `groq_model` + deterministic `FakeLLM` + `get_llm`) and
-   `retrieval/embeddings.py` (`EmbeddingsAdapter` Protocol + `BgeEmbeddings`
-   sentence-transformers `bge-small-en-v1.5` + deterministic `FakeEmbeddings` +
-   `get_embeddings`). This is the first LLM/embeddings use in the repo.
-2. **`ingestion/`** — `extract.py` (pdf/docx → text via pdfplumber/docx2txt, read through
-   the storage adapter, blocking work in an executor); `parse.py` (text → structured JSON
-   via the LLM adapter); models in `schemas/parsing.py` (`ResumeParsed`, `JDParsed`).
-   Persist onto `resumes.parsed_json` / `job_descriptions.parsed_json`.
-3. **`ingestion/competency.py` + `screening/`** — weighted competency map (JD must-haves ×
-   resume signals, embeddings-assisted); `fit.py` fit score = `w_dense·cosine +
-   w_coverage·LLM-coverage-rubric` + rationale; `company.py` resolves a seeded archetype.
-   Types in `schemas/screening.py`. Seed 3 archetypes via `db/seeds/company_profiles.py`.
-4. **`routes/screening.py`** — `POST /screening {resume_id, jd_id}` runs the pipeline and
-   creates the `interview_sessions` row (`fit_score`, `company_profile_id`, and the
-   competency map + rationale + parsed summaries in `config_json`). Add `GET /sessions/{id}`.
+1. **Deps + config** — add `faster-whisper`, `silero-vad`, `piper-tts` to deps and append
+   the decision-log row in docs/02. Add a Voice section to `config.py`: `stt_model_size`
+   ("small"), `stt_device` ("cpu"), `stt_compute_type` ("int8"), `vad_threshold` (0.5),
+   `vad_silence_ms` (700), `tts_voice_path`, `audio_sample_rate` (16000), `tts_sample_rate`
+   (22050), `bargein_cancel_ms` (150), `latency_target_ms` (1200), `latency_ceiling_ms`
+   (2000). No magic numbers outside config.
+2. **Voice adapters** — follow the `orchestrator/llm.py` pattern (Protocol + real impl +
+   deterministic Fake + `get_*` dep). `voice/stt.py`: `STTAdapter` (streaming partial +
+   final) + `FasterWhisperSTT` (executor) + `FakeSTT`. `voice/vad.py`: `VADAdapter`
+   (per-frame speech prob + end-of-turn) + `SileroVAD` + `FakeVAD`. `voice/tts.py`:
+   `TTSAdapter` (async-generator audio chunks, first-chunk-fast) + `PiperTTS` + `FakeTTS`.
+   ElevenLabs left documented-but-unbuilt. Each adapter: blocking ML in executor + a fake.
+3. **Protocol schemas** — Pydantic models in `schemas/` for the WS contract (docs/01 §10):
+   client→server `audio_chunk`, `control`; server→client `tts_chunk`, `interviewer_text`,
+   `state_update`. Plus a `TurnLatency` model (`stt_finalize_ms`, `reasoning_ms`,
+   `tts_first_byte_ms`, `total_ms`).
+4. **`ws/handlers.py`** — the real loop, handlers stay thin: `audio_chunk` → VAD →
+   end-of-turn → STT finalize → placeholder responder (echo + ONE `get_llm()` call) →
+   streamed `tts_chunk`. Barge-in cancels in-flight TTS within `bargein_cancel_ms`
+   (NFR-4), no double-talk (NFR-7). Wrap each turn in latency instrumentation emitting a
+   structured log with the `TurnLatency` breakdown (NFR-21).
 
-Locked decisions: competency map lives in `interview_sessions.config_json` (no schema
-change / no migration this phase); providers are injected via FastAPI deps so tests use
-the fakes; new model names + fit weights/threshold go in `config.py` + `.env`. Nothing
-from later phases (no voice, no orchestrator graph, no scoring rubric runtime).
+Locked decisions: STT/VAD/TTS local & free by default (ElevenLabs/Deepgram are config-flag
+swaps only, not built); adapters injected via FastAPI deps so tests use fakes; voice
+config in `config.py` + `.env`. Nothing from later phases (no round graph, no rubric
+scoring, no Redis state restore yet). New module → test; new adapter → interface + fake.

@@ -10,7 +10,11 @@ const BAND_STYLES: Record<string, string> = {
 
 const TOP_N = 5;
 
-export default function ScreeningResult({ session }: { session: SessionDetail }) {
+export default function ScreeningResult({
+  session,
+}: {
+  session: SessionDetail;
+}) {
   const config = session.config_json;
   if (!config) {
     return (

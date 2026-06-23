@@ -10,13 +10,26 @@ Claude Code. Keep it accurate; it is the main defense against drift.
 - Requirements & latency targets: `docs/04-functional-nonfunctional-requirements.md`
 
 ## Current phase
-> **Phase 2 — Voice layer (NOT STARTED).** Do not build ahead of this phase.
+> **Phase 2 — Voice layer (IN PROGRESS).** Do not build ahead of this phase.
 > (Update this line every time you start a new phase.)
 >
-> Phase 0 (Foundations: auth, DB schema, upload + storage, app shell) is **complete**.
-> Phase 1 (Ingestion & screening) is **complete** — see summary below. Phase 2 work
-> (faster-whisper STT + silero-vad, Piper TTS, WebSocket audio + barge-in, latency
-> instrumentation; docs/03) has **not** begun.
+> Phase 0 (Foundations) and Phase 1 (Ingestion & screening) are **complete** — see
+> summary below. Phase 2 builds the spoken round-trip **infrastructure only**: NO
+> interview logic, NO scoring, NO LangGraph round loop (all Phase 3). Scope (docs/03):
+> - `voice/stt` — faster-whisper, streaming partial + final transcripts.
+> - `voice/vad` — silero-vad end-of-turn (silence window) + barge-in detection.
+> - `voice/tts` — Piper streaming (first-chunk-fast); ElevenLabs swap documented-only.
+> - `ws/` — continuous audio loop, `audio_chunk`/`tts_chunk` protocol (docs/01 §10),
+>   barge-in cancels in-flight TTS (~150 ms), no double-talk.
+> - Per-turn latency instrumentation (each leg: STT finalize, reasoning, TTS first-byte).
+> - Minimal web voice-test client (mic capture, WS, playback, client-side barge-in).
+> - Placeholder WS responder = canned echo + ONE Groq call (real reasoning is Phase 3).
+>
+> Phase 2 decisions (locked): STT/VAD/TTS are **local & free** by default
+> (faster-whisper / silero-vad / Piper) — ElevenLabs & Deepgram stay config-flag adapter
+> swaps only, NOT built (NFR-19). New deps `faster-whisper`, `silero-vad`, `piper-tts`
+> recorded in docs/02 decision log. Latency targets enforced (NFR-1: ≤1.2 s, ceiling 2 s)
+> and instrumented per turn (NFR-21). Voice config lives in `config.py` (no magic numbers).
 >
 > **Phase 1 — DONE.** Inputs become structured, persisted, visible state:
 > - Adapters: `orchestrator/llm.py` (`LLMAdapter`/`GroqLLM`/`FakeLLM`),
