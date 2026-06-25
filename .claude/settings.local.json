@@ -9,7 +9,12 @@
       "Bash(python -m ruff check .)",
       "Bash(python -m ruff format --check .)",
       "Bash(python -m mypy .)",
-      "Bash(python -m pytest -q)"
+      "Bash(python -m pytest -q)",
+      "Bash(./.venv/Scripts/python.exe -c \"from praxis.voice.tts import PiperTTS; t=PiperTTS\\(\\); chunks=list\\(t._start\\('Hello, this is a test.'\\)\\); pcm=[__import__\\('builtins'\\).bytes\\(c.audio_int16_bytes\\) for c in chunks]; print\\('chunks=',len\\(pcm\\),'bytes=',sum\\(len\\(b\\) for b in pcm\\),'sr=',chunks[0].sample_rate\\)\")",
+      "Bash(python -m ruff check praxis)",
+      "Bash(./.venv/Scripts/python.exe -m mypy praxis)",
+      "Bash(./.venv/Scripts/python.exe -m pytest tests/voice -q)",
+      "Bash(./.venv/Scripts/python.exe -c ' *)"
     ],
     "additionalDirectories": [
       "C:\\Users\\user\\Desktop\\praxis\\apps\\web"

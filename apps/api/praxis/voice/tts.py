@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator, Iterator
-from typing import Protocol
+from typing import Any, Protocol
 
 
 class TTSError(RuntimeError):
@@ -23,8 +23,12 @@ class TTSAdapter(Protocol):
         ...
 
 
-def _next_chunk(stream: Iterator[bytes]) -> bytes | None:
-    return next(stream, None)
+def _next_chunk(stream: Iterator[Any]) -> bytes | None:
+    # piper-tts 1.4.x: synthesize() yields AudioChunk; raw PCM is on `audio_int16_bytes`.
+    chunk = next(stream, None)
+    if chunk is None:
+        return None
+    return bytes(chunk.audio_int16_bytes)
 
 
 class PiperTTS:
@@ -56,9 +60,9 @@ class PiperTTS:
                 break
             yield chunk
 
-    def _start(self, text: str) -> Iterator[bytes]:
+    def _start(self, text: str) -> Iterator[Any]:
         voice = self._load()
-        return iter(voice.synthesize_stream_raw(text))  # type: ignore[attr-defined]
+        return iter(voice.synthesize(text))  # type: ignore[attr-defined]
 
 
 class FakeTTS:

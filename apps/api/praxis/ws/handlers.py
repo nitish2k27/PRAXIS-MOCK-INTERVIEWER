@@ -45,7 +45,10 @@ router = APIRouter()
 
 _client_adapter: TypeAdapter[AudioChunkIn | ControlIn] = TypeAdapter(ClientMessage)
 
-_RESPONDER_SYSTEM = "You are a friendly mock interviewer. Reply in one short, natural sentence."
+_RESPONDER_SYSTEM = (
+    "You are a friendly mock interviewer in a spoken interview. "
+    "Keep replies to one short, natural sentence."
+)
 
 
 class _Reply(BaseModel):
@@ -156,7 +159,10 @@ class VoiceSession:
 
     async def _respond(self, transcript: str) -> str:
         result = await self._llm.complete_json(
-            prompt=f"The candidate said: {transcript!r}. Respond briefly.",
+            prompt=(
+                f"The candidate just said: {transcript!r}.\n"
+                'Reply as a JSON object of the form {"reply": "<one short spoken sentence>"}.'
+            ),
             schema=_Reply,
             system=_RESPONDER_SYSTEM,
         )

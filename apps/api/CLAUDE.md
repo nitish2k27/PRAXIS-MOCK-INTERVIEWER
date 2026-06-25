@@ -42,34 +42,38 @@ scoring, voice adapters. Read the root `CLAUDE.md` first.
 - Migrate: `alembic revision --autogenerate -m "msg"` then `alembic upgrade head`
 - Quality gate: `ruff check . && ruff format --check . && mypy . && pytest`
 
-## Phase 2 scope here (Voice layer)
-Phase 0 (auth, DB, upload, app shell) and Phase 1 (ingestion & screening) are **done**.
-This phase builds the spoken round-trip **infrastructure only** — NO interview logic, NO
-scoring, NO LangGraph round loop (all Phase 3). Build in this order:
+## Phase 2 — DONE (Voice layer)
+Phase 0, Phase 1, and Phase 2 are complete. Phase 2 built the spoken round-trip
+infrastructure (no interview logic / scoring / round graph — those are Phase 3), verified
+end-to-end live. What exists:
 
-1. **Deps + config** — add `faster-whisper`, `silero-vad`, `piper-tts` to deps and append
-   the decision-log row in docs/02. Add a Voice section to `config.py`: `stt_model_size`
-   ("small"), `stt_device` ("cpu"), `stt_compute_type` ("int8"), `vad_threshold` (0.5),
-   `vad_silence_ms` (700), `tts_voice_path`, `audio_sample_rate` (16000), `tts_sample_rate`
-   (22050), `bargein_cancel_ms` (150), `latency_target_ms` (1200), `latency_ceiling_ms`
-   (2000). No magic numbers outside config.
-2. **Voice adapters** — follow the `orchestrator/llm.py` pattern (Protocol + real impl +
-   deterministic Fake + `get_*` dep). `voice/stt.py`: `STTAdapter` (streaming partial +
-   final) + `FasterWhisperSTT` (executor) + `FakeSTT`. `voice/vad.py`: `VADAdapter`
-   (per-frame speech prob + end-of-turn) + `SileroVAD` + `FakeVAD`. `voice/tts.py`:
-   `TTSAdapter` (async-generator audio chunks, first-chunk-fast) + `PiperTTS` + `FakeTTS`.
-   ElevenLabs left documented-but-unbuilt. Each adapter: blocking ML in executor + a fake.
-3. **Protocol schemas** — Pydantic models in `schemas/` for the WS contract (docs/01 §10):
-   client→server `audio_chunk`, `control`; server→client `tts_chunk`, `interviewer_text`,
-   `state_update`. Plus a `TurnLatency` model (`stt_finalize_ms`, `reasoning_ms`,
-   `tts_first_byte_ms`, `total_ms`).
-4. **`ws/handlers.py`** — the real loop, handlers stay thin: `audio_chunk` → VAD →
-   end-of-turn → STT finalize → placeholder responder (echo + ONE `get_llm()` call) →
-   streamed `tts_chunk`. Barge-in cancels in-flight TTS within `bargein_cancel_ms`
-   (NFR-4), no double-talk (NFR-7). Wrap each turn in latency instrumentation emitting a
-   structured log with the `TurnLatency` breakdown (NFR-21).
+1. **Config + deps** — `faster-whisper`, `silero-vad`, `piper-tts` in `pyproject.toml`
+   (decision-log row in docs/02). Voice section in `config.py`: `stt_model_size`,
+   `stt_device`, `stt_compute_type`, `vad_threshold`, `vad_silence_ms`, `tts_voice_path`,
+   `audio_sample_rate`, `tts_sample_rate`, `bargein_cancel_ms`, `latency_target_ms`,
+   `latency_ceiling_ms`. `.env.example` documents them. No magic numbers outside config.
+2. **Voice adapters** (Protocol + real impl in an executor + deterministic Fake + `get_*`,
+   per the `orchestrator/llm.py` pattern). `voice/stt.py` (`STTAdapter`/`FasterWhisperSTT`/
+   `FakeSTT`), `voice/vad.py` (`VADAdapter`/`SileroVAD`/`FakeVAD` — SileroVAD buffers
+   arbitrary frames into the silero-required 512-sample windows), `voice/tts.py`
+   (`TTSAdapter`/`PiperTTS`/`FakeTTS` — `piper-tts` 1.4.x `synthesize()` →
+   `chunk.audio_int16_bytes`). ElevenLabs documented-but-unbuilt.
+3. **Protocol schemas** — `schemas/ws.py`: `AudioChunkIn`/`ControlIn` (client→server),
+   `TtsChunkOut`/`InterviewerTextOut`/`StateUpdateOut` (server→client), `TurnLatency`.
+   Audio is raw `bytes` in Python, base64 on the JSON wire (`AudioBytes`).
+4. **`ws/handlers.py`** — `VoiceSession` loop (`audio_chunk` → VAD → end-of-turn → STT →
+   placeholder responder = echo + ONE `get_llm()` call → streamed `tts_chunk`); barge-in
+   cancels in-flight TTS within `bargein_cancel_ms` (NFR-4), no double-talk (NFR-7);
+   per-turn `TurnLatency` logged (NFR-21). Route `/ws/session` in `main.py`. The Groq
+   `json_object` path requires the word "json" in the prompt.
 
-Locked decisions: STT/VAD/TTS local & free by default (ElevenLabs/Deepgram are config-flag
-swaps only, not built); adapters injected via FastAPI deps so tests use fakes; voice
-config in `config.py` + `.env`. Nothing from later phases (no round graph, no rubric
-scoring, no Redis state restore yet). New module → test; new adapter → interface + fake.
+Locked decisions (still in force): STT/VAD/TTS local & free by default (ElevenLabs/Deepgram
+are config-flag swaps only, not built); adapters injected via FastAPI deps so tests use
+fakes; voice config in `config.py` + `.env`. CPU-only runtime here → `STT_MODEL_SIZE=base.en`
+in `.env` (model swap is config-only). No Redis state restore yet (Phase 3+).
+
+## Phase 3 — NEXT (HR round end-to-end)
+Not started. Replace the placeholder WS responder with the per-round LangGraph loop
+(Planner → Ask → Evaluator → Router → Probe), turn-intent handling, hybrid retrieval +
+reranker, prompted rubric scoring, and report synthesis. Do not build ahead of it. New
+module → test; new adapter → interface + fake.

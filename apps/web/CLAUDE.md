@@ -30,15 +30,21 @@ panel, history/report views. Read the root `CLAUDE.md` first.
 - Dev: `npm run dev`
 - Quality gate: `tsc --noEmit && npm run lint && npm run test`
 
-## Phase 2 scope here (Voice layer — minimal client)
-Phase 0 (sign-in, dashboard, upload) and Phase 1 (screening surfacing) are **done**. The
-backend is the heavy part of Phase 2; the web job is a **minimal "voice test" screen** to
-prove the spoken round-trip — not the full interview UI (that is Phase 3):
-- Capture mic via Web Audio API / MediaRecorder; stream `audio_chunk` over a native
-  WebSocket to the session endpoint.
-- Play incoming `tts_chunk`; show clear listening / speaking / thinking state.
-- Client-side barge-in: when the user starts speaking, immediately stop interviewer audio.
-- Surface the per-turn latency breakdown returned in `state_update`.
-- Keep one typed WS message module mirroring the backend contract (docs/01 §10).
-- All URLs from `import.meta.env`; server is source of truth; no browser storage of app
-  data; no Monaco / report UI yet (Phase 3+).
+## Phase 2 — DONE (Voice layer — minimal client)
+Phase 0, Phase 1, and Phase 2 are complete. Phase 2's web job was a **minimal "voice test"
+screen** proving the spoken round-trip (not the full interview UI — that is Phase 3). What
+exists, verified live:
+- `screens/VoiceTest.tsx` (route `/voice-test`, linked from the dashboard) — Start/Stop,
+  status (listening/thinking/speaking), interviewer text, per-turn latency table.
+- `lib/voiceClient.ts` (`VoiceClient`) — mic capture via Web Audio (`AudioContext` +
+  `ScriptProcessorNode`), downsample to 16 kHz, stream `audio_chunk` over a native
+  WebSocket; play `tts_chunk`; **client-side barge-in** (RMS over local frame stops
+  playback). URL from `VITE_WS_URL`.
+- `lib/audio.ts` — pure PCM⇄base64 / downsample / RMS helpers (unit-tested).
+- `lib/wsMessages.ts` — the single typed WS message module mirroring the backend (docs/01
+  §10).
+- Server is source of truth; no browser storage of app data; no Monaco / report UI yet.
+
+## Phase 3 — NEXT
+Not started. The real interview UI (live round flow, two-way interaction, report views)
+comes with the Phase 3 backend round loop. Do not build ahead of it.
