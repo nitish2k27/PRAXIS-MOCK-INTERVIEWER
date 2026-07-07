@@ -1,22 +1,33 @@
 """HR / behavioral round configuration.
 
 Data-driven so the per-round LangGraph engine (`orchestrator/`) is round-agnostic: a round is
-just its collections, rubric, metadata filter, and the system prompts for each node. Phase 4's
-system-design round will add another `RoundConfig` and reuse the same engine.
+just its collections, rubric, metadata filter, competency source, and the system prompts for
+each node. Phase 4 adds the system-design round (`rounds/system_design.py`) which reuses this
+same `RoundConfig` + engine — the only round-specific branch in a node is the config-gated
+scenario handling in `plan`.
 """
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from praxis.config import settings
 from praxis.scoring.rubrics import HR_RUBRIC, Rubric
 
 
+class FixedCompetency(BaseModel):
+    """A round whose competencies are its own rubric dimensions (not the screening map)."""
+
+    name: str
+    weight: float = 1.0
+    description: str = ""
+
+
 class RoundConfig(BaseModel):
     round_type: str
+    round_label: str  # human label for the UI top-bar / report (e.g. "HR / Behavioral")
     question_collection: str
     grounding_collection: str
     rubric: Rubric
@@ -24,9 +35,19 @@ class RoundConfig(BaseModel):
     question_system: str
     probe_system: str
     clarify_system: str
+    round_intro: str = ""  # spoken round-intro woven into the opening question
+    # How this round seeds its working competencies: "screening" copies the JD competency map;
+    # "fixed" uses `fixed_competencies` (the rubric dimensions), e.g. system design.
+    competency_mode: Literal["screening", "fixed"] = "screening"
+    fixed_competencies: list[FixedCompetency] = Field(default_factory=list)
+    # Scenario-anchored rounds (system design): open by retrieving one scenario and probe its
+    # dimensions coverage-aware. `scenario_system` poses the scenario + first dimension.
+    uses_scenario: bool = False
+    scenario_collection: str | None = None
+    scenario_system: str | None = None
 
     def question_where(self, archetype: str) -> dict[str, Any]:
-        """Scope question retrieval to this archetype (or archetype-agnostic items)."""
+        """Scope question/scenario retrieval to this archetype (or archetype-agnostic items)."""
         return {"archetype": {"$in": [archetype, "any"]}}
 
 
@@ -61,6 +82,7 @@ _CLARIFY_SYSTEM = (
 
 HR_ROUND = RoundConfig(
     round_type="hr",
+    round_label="HR / Behavioral",
     question_collection=settings.chroma_collection_hr_questions,
     grounding_collection=settings.chroma_collection_concept_refs,
     rubric=HR_RUBRIC,
@@ -68,4 +90,6 @@ HR_ROUND = RoundConfig(
     question_system=_QUESTION_SYSTEM,
     probe_system=_PROBE_SYSTEM,
     clarify_system=_CLARIFY_SYSTEM,
+    round_intro="Now the behavioral round: a few questions about how you work.",
+    competency_mode="screening",
 )

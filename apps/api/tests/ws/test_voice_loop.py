@@ -96,10 +96,13 @@ async def _engine(llm: FakeLLM, scorer: FakeScorer) -> InterviewEngine:
 
 
 def _initial(session_id: str) -> GraphState:
+    # Pin to a single HR round for the voice-loop tests (multi-round transitions are covered in
+    # the orchestrator + dedicated WS round-transition tests).
     return GraphState(
         session_id=session_id,
         archetype="faang-structured",
-        competencies=[
+        round_weights={"hr": 1.0},
+        screening_competencies=[
             CompetencyState(name="leadership", weight=0.6),
             CompetencyState(name="teamwork", weight=0.4),
         ],
@@ -196,7 +199,93 @@ async def test_done_completes_round_and_persists() -> None:
     await asyncio.wait_for(session.run(), timeout=2.0)
 
     assert len(completed) == 1
-    assert completed[0].round_complete is True
-    # The loop ended on a round-complete idle update.
+    assert completed[0].session_complete is True
+    # The loop ended on a session-complete idle update.
     assert transport.sent[-1]["status"] == "idle"
     assert transport.sent[-1]["round_complete"] is True
+    assert transport.sent[-1]["session_complete"] is True
+
+
+class ScriptedEngine:
+    """Returns pre-canned graph states so the WS layer's round-transition + session-complete
+    handling is exercised deterministically (the multi-round graph logic itself is covered by the
+    orchestrator tests)."""
+
+    def __init__(self, opening: GraphState, turns: list[GraphState]) -> None:
+        self._opening = opening
+        self._turns: deque[GraphState] = deque(turns)
+
+    async def start(self, initial_state: GraphState) -> GraphState:
+        return self._opening
+
+    async def process_turn(self, session_id: str, transcript: str) -> GraphState:
+        return self._turns.popleft()
+
+
+async def test_round_transition_is_announced_before_next_question() -> None:
+    """When a turn returns a staged round transition, the WS emits `round_transition` (carrying the
+    round bar info) before the new round's opening question. Session-complete persistence is
+    covered by `test_done_completes_round_and_persists`; the multi-round graph by the orchestrator
+    tests."""
+    from praxis.schemas.state import RoundTransition
+
+    plan = ["system_design", "hr"]
+    opening = GraphState(
+        session_id="sess-md",
+        round_type="system_design",
+        round_plan=plan,
+        current_round_index=0,
+        pending_utterance="Let's design a rate limiter. What are the requirements?",
+        pending_kind="question",
+    )
+    transition_turn = GraphState(
+        session_id="sess-md",
+        round_type="hr",
+        round_plan=plan,
+        current_round_index=1,
+        should_score=True,
+        last_score={"overall": 0.8, "dimensions": {}},
+        round_score=0.8,
+        pending_round_transition=RoundTransition(
+            round_type="hr",
+            round_label="HR / Behavioral",
+            round_index=1,
+            total_rounds=2,
+            intro="Now the behavioral round.",
+        ),
+        pending_utterance="Now, tell me about a time you led a team.",
+        pending_kind="question",
+    )
+    engine = ScriptedEngine(opening, [transition_turn])
+    transport = FakeTransport([_audio_msg() for _ in range(8)])  # one spoken turn → transition
+
+    session = VoiceSession(
+        transport=transport,
+        stt=FakeSTT(["token bucket per client"]),
+        vad=FakeVAD([0.9] + [0.1] * 7, sample_rate=SAMPLE_RATE),
+        tts=FakeTTS(chunk_size=8),
+        engine=engine,  # type: ignore[arg-type]
+        initial_state=opening,
+    )
+
+    await asyncio.wait_for(session.run(), timeout=2.0)
+
+    transitions = _of_type(transport.sent, "round_transition")
+    assert len(transitions) == 1
+    assert transitions[0]["round_label"] == "HR / Behavioral"
+    assert transitions[0]["round_index"] == 1
+    assert transitions[0]["total_rounds"] == 2
+
+    # Emitted before the new round's opening question (so the client can update its top bar first).
+    types = [m["type"] for m in transport.sent]
+    hr_question_idx = next(
+        i
+        for i, m in enumerate(transport.sent)
+        if m["type"] == "interviewer_text" and "led a team" in m["text"]
+    )
+    assert types.index("round_transition") < hr_question_idx
+
+    # The speaking state_update carries the live round for the "Round X of N" bar.
+    speaking = [m for m in transport.sent if m.get("status") == "speaking"]
+    assert speaking[-1]["round_index"] == 1
+    assert speaking[-1]["total_rounds"] == 2

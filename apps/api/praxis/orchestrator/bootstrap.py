@@ -1,8 +1,11 @@
-"""Build the initial `GraphState` for a round from a screened interview session.
+"""Build the initial `GraphState` for a session from a screened interview session.
 
 Reads the persisted screening artifacts (competency map on `config_json`, the resolved company
-profile) and seeds the one state object the graph drives. Keeps the WS layer thin: the handler
-loads rows, calls this, and hands the state to the engine.
+profile) and seeds the one state object the multi-round controller drives. It seeds
+`screening_competencies` (the HR source) and `round_weights` (the profile's round mix, reused as
+cross-round aggregation weights) but does NOT fix `round_type` or the working `competencies` —
+`controller_setup` derives the round plan and seeds the first round. Keeps the WS layer thin: the
+handler loads rows, calls this, and hands the state to the engine.
 """
 
 from __future__ import annotations
@@ -30,11 +33,15 @@ def _competencies(config: dict[str, Any] | None) -> list[CompetencyState]:
     return out
 
 
+def _round_weights(profile: CompanyProfile | None) -> dict[str, float]:
+    if profile is None:
+        return {}
+    return {str(k): float(v) for k, v in (profile.round_mix_json or {}).items()}
+
+
 def initial_state_from_session(
     interview: InterviewSession,
     profile: CompanyProfile | None,
-    *,
-    round_type: str = "hr",
 ) -> GraphState:
     config = interview.config_json or {}
     return GraphState(
@@ -42,10 +49,10 @@ def initial_state_from_session(
         user_id=interview.user_id,
         company_profile_id=interview.company_profile_id,
         archetype=interview.company_profile_id or "faang-structured",
-        round_type=round_type,
         persona=dict(profile.persona_json) if profile else {},
         rubric_weights=dict(profile.rubric_weights_json) if profile else {},
+        round_weights=_round_weights(profile),
         resume_summary=config.get("resume_summary", {}),
         jd_summary=config.get("jd_summary", {}),
-        competencies=_competencies(config),
+        screening_competencies=_competencies(config),
     )

@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Me } from "../lib/api";
-import type { RubricScores, VoiceStatus } from "../lib/voiceClient";
+import type { RoundInfo, RubricScores, VoiceStatus } from "../lib/voiceClient";
 import { sessionWsUrl, VoiceClient } from "../lib/voiceClient";
+import type { RoundTransitionMsg } from "../lib/wsMessages";
 
 const STATUS_LABEL: Record<VoiceStatus, string> = {
   idle: "Idle",
@@ -32,7 +33,8 @@ export default function Interview({ user }: { user: Me }) {
   const [transcript, setTranscript] = useState<Entry[]>([]);
   const [scores, setScores] = useState<RubricScores | null>(null);
   const [complete, setComplete] = useState(false);
-  const [roundScore, setRoundScore] = useState<number | null>(null);
+  const [round, setRound] = useState<RoundInfo | null>(null);
+  const [transition, setTransition] = useState<RoundTransitionMsg | null>(null);
   const [error, setError] = useState<string | null>(null);
   const clientRef = useRef<VoiceClient | null>(null);
 
@@ -42,6 +44,8 @@ export default function Interview({ user }: { user: Me }) {
     setError(null);
     setTranscript([]);
     setComplete(false);
+    setRound(null);
+    setTransition(null);
     const client = new VoiceClient(sessionWsUrl(id), {
       onStatus: setStatus,
       onInterviewerText: (text) =>
@@ -49,8 +53,16 @@ export default function Interview({ user }: { user: Me }) {
       onTranscript: (text) =>
         setTranscript((t) => [...t, { speaker: "candidate", text }]),
       onScores: setScores,
-      onRoundComplete: (score) => {
-        setRoundScore(score);
+      onRound: setRound,
+      onRoundTransition: (t) => {
+        setTransition(t);
+        setRound({
+          roundType: t.round_type,
+          roundIndex: t.round_index,
+          totalRounds: t.total_rounds,
+        });
+      },
+      onSessionComplete: () => {
         setComplete(true);
         qc.invalidateQueries({ queryKey: ["report", id] });
         qc.invalidateQueries({ queryKey: ["session", id] });
@@ -77,12 +89,24 @@ export default function Interview({ user }: { user: Me }) {
   };
 
   const active = status !== "idle" && status !== "error";
+  const roundLabel = transition?.round_label ?? round?.roundType ?? null;
 
   return (
     <main className="min-h-screen bg-slate-50">
       <header className="border-b bg-white">
         <div className="max-w-2xl mx-auto px-6 py-4 flex items-center justify-between">
-          <div className="font-semibold">Praxis · HR interview</div>
+          <div className="flex items-center gap-3">
+            <span className="font-semibold">Praxis · Interview</span>
+            {round && (
+              <span
+                className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600"
+                data-testid="round-bar"
+              >
+                Round {round.roundIndex + 1} of {round.totalRounds}
+                {roundLabel ? ` · ${roundLabel}` : ""}
+              </span>
+            )}
+          </div>
           <div className="flex items-center gap-3 text-sm">
             <span className="text-slate-600">{user.email}</span>
             <Link
@@ -121,14 +145,25 @@ export default function Interview({ user }: { user: Me }) {
 
         {error && <div className="mb-4 text-red-600 text-sm">{error}</div>}
 
+        {transition && !complete && (
+          <div
+            className="mb-6 rounded border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900"
+            data-testid="round-transition"
+          >
+            <span className="font-medium">
+              Round {transition.round_index + 1} of {transition.total_rounds}:{" "}
+              {transition.round_label}
+            </span>
+            {transition.intro && <span> — {transition.intro}</span>}
+          </div>
+        )}
+
         {complete && (
           <div
             className="mb-6 rounded border border-green-200 bg-green-50 p-4 text-sm"
-            data-testid="round-complete"
+            data-testid="session-complete"
           >
-            Round complete
-            {roundScore !== null &&
-              ` · score ${Math.round(roundScore * 100)}`}.{" "}
+            Interview complete.{" "}
             <Link
               to={`/sessions/${id}`}
               className="font-medium text-green-800 underline"

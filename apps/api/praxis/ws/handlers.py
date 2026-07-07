@@ -10,7 +10,8 @@ transport-agnostic interface so it can be tested without a real socket. The loop
 The interview logic lives entirely in the LangGraph engine (Phase 3); this file owns only
 transport, turn-taking, barge-in (candidate speech during TTS cancels in-flight synthesis within
 `bargein_cancel_ms`, NFR-4, and never talks over the candidate, NFR-7), per-turn latency
-instrumentation (NFR-1 legs, logged per NFR-21), and persistence on round completion.
+instrumentation (NFR-1 legs, logged per NFR-21), announcing round transitions, and persistence
+when the whole session completes (Phase 4: all planned rounds done).
 """
 
 from __future__ import annotations
@@ -32,13 +33,14 @@ from praxis.db.models import CompanyProfile, InterviewSession, User
 from praxis.db.session import SessionLocal
 from praxis.orchestrator.bootstrap import initial_state_from_session
 from praxis.orchestrator.graph import InterviewEngine, get_interview_engine
-from praxis.reports.persist import persist_completed_round
+from praxis.reports.persist import persist_completed_session
 from praxis.schemas.state import GraphState
 from praxis.schemas.ws import (
     AudioChunkIn,
     ClientMessage,
     ControlIn,
     InterviewerTextOut,
+    RoundTransitionOut,
     StateUpdateOut,
     TtsChunkOut,
     TurnLatency,
@@ -158,8 +160,22 @@ class VoiceSession:
         state = await self._engine.process_turn(self._session_id, transcript.text)
         t_reason = perf_counter()
 
-        if state.round_complete and self._on_complete is not None:
+        if state.session_complete and self._on_complete is not None:
             await self._on_complete(state)
+
+        # A round transition (staged inside this same invocation) is announced before the new
+        # round's opening question so the client can update its top-bar and show a banner.
+        if state.pending_round_transition is not None:
+            tr = state.pending_round_transition
+            await self._transport_send(
+                RoundTransitionOut(
+                    round_type=tr.round_type,
+                    round_label=tr.round_label,
+                    round_index=tr.round_index,
+                    total_rounds=tr.total_rounds,
+                    intro=tr.intro,
+                )
+            )
 
         await self._transport_send(InterviewerTextOut(text=state.pending_utterance))
         self._status = "speaking"
@@ -216,15 +232,27 @@ class VoiceSession:
                 scores=state.last_score if state.should_score else None,
                 round_complete=state.round_complete,
                 round_score=state.round_score,
+                round_type=state.round_type,
+                round_index=state.current_round_index,
+                total_rounds=len(state.round_plan) or None,
+                session_complete=state.session_complete,
             )
         )
 
     async def _finish_speaking(self, state: GraphState) -> None:
-        if state.round_complete:
+        if state.session_complete:
             self._complete = True
             self._status = "idle"
             await self._transport_send(
-                StateUpdateOut(status="idle", round_complete=True, round_score=state.round_score)
+                StateUpdateOut(
+                    status="idle",
+                    round_complete=True,
+                    round_score=state.round_score,
+                    session_complete=True,
+                    round_type=state.round_type,
+                    round_index=state.current_round_index,
+                    total_rounds=len(state.round_plan) or None,
+                )
             )
         else:
             self._reset_turn()
@@ -294,7 +322,7 @@ async def _authenticate(websocket: WebSocket, db: AsyncSession) -> User | None:
 
 async def _persist(state: GraphState) -> None:
     async with SessionLocal() as session:
-        await persist_completed_round(session, state)
+        await persist_completed_session(session, state)
         await session.commit()
 
 

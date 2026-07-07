@@ -174,15 +174,25 @@ export type TranscriptTurn = {
   scores: Record<string, unknown> | null;
 };
 
+export type RoundReport = {
+  round_type: string;
+  round_label: string;
+  score: number | null;
+  band: string;
+  per_competency: CompetencyReport[];
+  transcript: TranscriptTurn[];
+};
+
+// Cross-round report (Phase 4): overall band/score + a per-round breakdown.
 export type Report = {
   session_id: string;
   overall_band: string;
-  round_score: number | null;
-  per_competency: CompetencyReport[];
+  overall_score: number | null;
+  summary: string;
   strengths: string[];
   gaps: string[];
   remediation: string[];
-  transcript: TranscriptTurn[];
+  rounds: RoundReport[];
 };
 
 export function useReport(id: string, enabled: boolean) {

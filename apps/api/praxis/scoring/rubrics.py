@@ -69,6 +69,41 @@ HR_RUBRIC = Rubric(
 )
 
 
+# System-design rubric (docs/01 §4.2, Phase 4). The five design dimensions double as the
+# round's "competencies" (each seeded weight 1.0 in the round config); the scorer grades an
+# answer against these, grounded in the design-patterns corpus.
+SYSTEM_DESIGN_RUBRIC = Rubric(
+    round_type="system_design",
+    dimensions=[
+        RubricDimension(
+            name="requirements",
+            description="Clarifies functional and non-functional requirements, scope, and constraints before designing.",
+            weight=0.2,
+        ),
+        RubricDimension(
+            name="components",
+            description="Proposes a sound high-level architecture with the right components and clear responsibilities.",
+            weight=0.2,
+        ),
+        RubricDimension(
+            name="tradeoffs",
+            description="Reasons explicitly about tradeoffs and justifies choices against alternatives.",
+            weight=0.2,
+        ),
+        RubricDimension(
+            name="scalability",
+            description="Addresses scale, bottlenecks, availability, and failure modes with concrete techniques.",
+            weight=0.2,
+        ),
+        RubricDimension(
+            name="data_modeling",
+            description="Designs an appropriate data model, storage choice, and access patterns for the workload.",
+            weight=0.2,
+        ),
+    ],
+)
+
+
 def resolve_rubric(base: Rubric, weights: Mapping[str, float] | None) -> Rubric:
     """Override dimension weights by name from a company profile, then normalize."""
     if not weights:

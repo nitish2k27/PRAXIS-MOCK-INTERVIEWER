@@ -10,14 +10,57 @@ Claude Code. Keep it accurate; it is the main defense against drift.
 - Requirements & latency targets: `docs/04-functional-nonfunctional-requirements.md`
 
 ## Current phase
-> **Phase 4 — Round controller + system-design round (NOT STARTED).** Do not build ahead of
-> this phase. (Update this line every time you start a new phase.)
+> **Phase 5 — Coding round + sandbox (NOT STARTED).** Do not build ahead of this phase.
+> (Update this line every time you start a new phase.)
 >
-> Phase 0, Phase 1, Phase 2, and **Phase 3 (HR round end-to-end) are complete** — summaries
-> below. Phase 4 adds the top-level round-controller LangGraph state machine (sequences rounds
-> per company profile, gates on round score, early exit), the system-design round (a new
-> `RoundConfig` reusing the Phase-3 engine + design-pattern corpus), and upgrades the report
-> node to true cross-round synthesis. Nothing in Phase 4 is built yet.
+> Phase 0–4 are complete — summaries below. Phase 5 adds the coding round: a `RoundConfig`
+> reusing the Phase-4 controller, a Monaco coding panel wired over WS, and a sandbox adapter
+> (behind an interface + fake) that runs candidate code against tests, feeding the scorer.
+> `coding` then joins `settings.enabled_rounds` and slots first in the canonical round order.
+> Nothing in Phase 5 is built yet.
+>
+> **Phase 4 — DONE.** `screening → system-design → HR` runs as one gated multi-round voice
+> session producing one cross-round report. Built by **extending the single `StateGraph`** (still
+> ONE compiled graph, ONE `MemorySaver` keyed by `session_id`, ONE `GraphState`) — no nested
+> subgraphs; all sequencing/gating/early-exit is conditional edges:
+> - `config.py` — `round_order` (canonical `["coding","system_design","hr"]`), `enabled_rounds`
+>   (`["system_design","hr"]`), `round_gate_threshold` (0.4), design-corpus collection names.
+> - `schemas/state.py` — the ONE `GraphState` gained the multi-round fields (`round_plan`,
+>   `current_round_index`, `round_type` now controller-set, `round_weights`,
+>   `screening_competencies`, `scenario`, `round_results: list[RoundResult]`,
+>   `pending_round_transition`, `session_complete`); `round_complete`/`round_score`/`report` stay
+>   as back-compat reads.
+> - `orchestrator/nodes.py` — per-round nodes (`intent/clarify/evaluate/plan/probe`) are reused
+>   verbatim, made round-agnostic by resolving `self._rounds[state.round_type]`; new controller
+>   nodes `controller_setup` (builds the round plan = order ∩ profile rounds ∩ enabled), the
+>   config-gated scenario branch in `plan`, `round_summary` (snapshots a `RoundResult` + resets
+>   the per-round scratchpad), `advance_round`, `final_report` (cross-round synthesis). Gates:
+>   `intent_router`/`route_after_eval` terminal → `round_summary`; new `route_after_round`
+>   advances iff `round_score ≥ round_gate_threshold` AND a next round exists, else early-exits.
+> - `rounds/` — `RoundConfig` extended (`round_label`, `competency_mode`, `fixed_competencies`,
+>   `uses_scenario`, `scenario_collection`/`scenario_system`, `round_intro`); `system_design.py`
+>   is the scenario-anchored round (5 rubric dimensions as fixed competencies); `rounds/__init__.py`
+>   is the `ROUND_CONFIGS` registry.
+> - `scoring/rubrics.py` — `SYSTEM_DESIGN_RUBRIC`. `ml/corpora/` — `design_scenarios.jsonl` +
+>   `design_patterns.jsonl`, both added to `retrieval/ingest.py` (still idempotent).
+> - `reports/` — `synthesize.py` is now cross-round (`ReportData.rounds` + `overall_score`/
+>   `overall_band`); `persist.py` `persist_completed_session` writes N rounds + turns + ONE report
+>   (no schema change — per-round breakdown rides in the report's JSON column). `GET
+>   /sessions/{id}/report` returns the multi-round shape.
+> - `ws/handlers.py` — emits `round_transition` before a new round's opening question; persistence
+>   + completion switch from `round_complete` to `session_complete`.
+> - Web — `Interview.tsx` gained the "Round X of N" bar + transition/complete banners driven off
+>   `round_transition`/`session_complete`; new `components/RoundSection.tsx` + multi-round
+>   `ReportView.tsx`; `lib/api.ts` `Report` gained `rounds[]`.
+>
+> Phase 4 decisions (locked, still in force): **no new deps, no DB schema change / migration**
+> (rounds/turns/reports tables + `company_profiles.round_mix_json` already existed); one unified
+> controller graph, NOT nested subgraphs (keeps the turn-processor + checkpointer model); round
+> order is canonical (config) not weight-ranked; `round_mix_json` weights are reused as cross-round
+> report aggregation weights (renormalized over rounds that ran); system-design "competencies" ARE
+> the rubric dimensions (deliberate engine reuse). Latency compounds across rounds but is no worse
+> per turn than Phase 3 (still missed on the CPU-only box; real fix is Phase 6). Full plan:
+> `docs/06-phase4-plan.md`.
 >
 > **Phase 3 — DONE.** A full HR round runs over voice, scored, with a persisted report:
 > - `retrieval/` — `ChromaStore` (chroma_store.py) + `RerankAdapter`/`BgeReranker`

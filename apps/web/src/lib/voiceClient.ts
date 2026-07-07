@@ -12,6 +12,7 @@ import {
 } from "./audio";
 import type {
   ControlAction,
+  RoundTransitionMsg,
   RubricScores,
   ServerMessage,
   TurnLatency,
@@ -38,13 +39,22 @@ export type VoiceStatus =
 
 export type { TurnLatency, RubricScores };
 
+// The live round the "Round X of N" bar renders (Phase 4).
+export type RoundInfo = {
+  roundType: string;
+  roundIndex: number; // 0-based
+  totalRounds: number;
+};
+
 export interface VoiceClientCallbacks {
   onStatus?: (status: VoiceStatus) => void;
   onLatency?: (latency: TurnLatency) => void;
   onInterviewerText?: (text: string) => void;
   onTranscript?: (text: string) => void;
   onScores?: (scores: RubricScores) => void;
-  onRoundComplete?: (roundScore: number | null) => void;
+  onRound?: (info: RoundInfo) => void;
+  onRoundTransition?: (transition: RoundTransitionMsg) => void;
+  onSessionComplete?: (roundScore: number | null) => void;
   onError?: (message: string) => void;
 }
 
@@ -135,13 +145,28 @@ export class VoiceClient {
       case "interviewer_text":
         this.cb.onInterviewerText?.(msg.text);
         break;
+      case "round_transition":
+        this.cb.onRoundTransition?.(msg);
+        break;
       case "state_update":
         this.speaking = msg.status === "speaking";
         this.cb.onStatus?.(msg.status);
         if (msg.latency) this.cb.onLatency?.(msg.latency);
         if (msg.transcript) this.cb.onTranscript?.(msg.transcript);
         if (msg.scores) this.cb.onScores?.(msg.scores);
-        if (msg.round_complete) this.cb.onRoundComplete?.(msg.round_score);
+        if (
+          msg.round_type !== null &&
+          msg.round_index !== null &&
+          msg.total_rounds !== null
+        ) {
+          this.cb.onRound?.({
+            roundType: msg.round_type,
+            roundIndex: msg.round_index,
+            totalRounds: msg.total_rounds,
+          });
+        }
+        // Completion is the whole session finishing (all planned rounds), not a single round.
+        if (msg.session_complete) this.cb.onSessionComplete?.(msg.round_score);
         break;
     }
   }

@@ -1,4 +1,4 @@
-"""Persistence of a completed round (round + turns + report) to the DB."""
+"""Persistence of a completed multi-round session (N rounds + turns + one report) to the DB."""
 
 from __future__ import annotations
 
@@ -6,8 +6,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from praxis.db.models import InterviewSession, User
 from praxis.db.repositories import ReportRepository, RoundRepository, TurnRepository
-from praxis.reports.persist import persist_completed_round
-from praxis.schemas.state import CompetencyState, GraphState, TurnRecord
+from praxis.reports.persist import persist_completed_session
+from praxis.schemas.state import CompetencyState, GraphState, RoundResult, TurnRecord
 
 
 async def _seed_session(db: AsyncSession) -> str:
@@ -21,11 +21,32 @@ async def _seed_session(db: AsyncSession) -> str:
 
 
 def _completed_state(session_id: str) -> GraphState:
-    return GraphState(
-        session_id=session_id,
+    design_round = RoundResult(
+        round_type="system_design",
+        round_label="System Design",
+        score=0.7,
+        band="lean hire",
+        competencies=[CompetencyState(name="requirements", weight=1.0, score=0.7)],
+        turns=[
+            TurnRecord(seq=0, speaker="interviewer", text="Design a rate limiter.", question="..."),
+            TurnRecord(
+                seq=1,
+                speaker="candidate",
+                text="Token bucket per client.",
+                intent="answer",
+                competency="requirements",
+                scores={"requirements": 0.7},
+                overall=0.7,
+                critique="Add limits sharing.",
+                refs=["dp-requirements-1"],
+            ),
+        ],
+    )
+    hr_round = RoundResult(
         round_type="hr",
-        round_complete=True,
-        round_score=0.72,
+        round_label="HR / Behavioral",
+        score=0.72,
+        band="lean hire",
         competencies=[CompetencyState(name="leadership", weight=1.0, score=0.72)],
         turns=[
             TurnRecord(
@@ -39,16 +60,44 @@ def _completed_state(session_id: str) -> GraphState:
                 competency="leadership",
                 scores={"communication": 0.8},
                 overall=0.72,
-                critique="Good, add metrics.",
                 refs=["ref-leadership-1"],
             ),
-            TurnRecord(seq=2, speaker="interviewer", text="Thanks, that's the end."),
         ],
+    )
+    return GraphState(
+        session_id=session_id,
+        round_type="hr",
+        session_complete=True,
+        round_complete=True,
+        round_weights={"system_design": 0.5, "hr": 0.5},
+        round_results=[design_round, hr_round],
         report={
             "overall_band": "lean hire",
-            "summary": "Solid.",
-            "per_competency": [
-                {"name": "leadership", "score": 0.72, "evidence": "I led a launch."}
+            "overall_score": 0.71,
+            "summary": "Solid across both rounds.",
+            "rounds": [
+                {
+                    "round_type": "system_design",
+                    "round_label": "System Design",
+                    "score": 0.7,
+                    "band": "lean hire",
+                    "per_competency": [
+                        {
+                            "name": "requirements",
+                            "score": 0.7,
+                            "evidence": "Token bucket per client.",
+                        }
+                    ],
+                },
+                {
+                    "round_type": "hr",
+                    "round_label": "HR / Behavioral",
+                    "score": 0.72,
+                    "band": "lean hire",
+                    "per_competency": [
+                        {"name": "leadership", "score": 0.72, "evidence": "I led a launch."}
+                    ],
+                },
             ],
             "strengths": ["ownership"],
             "gaps": ["metrics"],
@@ -57,27 +106,35 @@ def _completed_state(session_id: str) -> GraphState:
     )
 
 
-async def test_persist_completed_round_writes_all(db: AsyncSession) -> None:
+async def test_persist_completed_session_writes_all_rounds(db: AsyncSession) -> None:
     session_id = await _seed_session(db)
 
-    round_id = await persist_completed_round(db, _completed_state(session_id))
+    round_ids = await persist_completed_session(db, _completed_state(session_id))
+    assert len(round_ids) == 2
 
     rounds = await RoundRepository(db).list_for_session(session_id)
-    assert len(rounds) == 1
-    assert rounds[0].type == "hr"
-    assert rounds[0].status == "completed"
-    assert rounds[0].score == 0.72
+    assert {r.type for r in rounds} == {"system_design", "hr"}
+    assert all(r.status == "completed" for r in rounds)
+    design = next(r for r in rounds if r.type == "system_design")
+    assert design.score == 0.7
+    assert design.rubric_json["round_label"] == "System Design"
 
-    turns = await TurnRepository(db).list_for_round(round_id)
-    assert [t.seq for t in turns] == [0, 1, 2]
-    candidate = turns[1]
-    assert candidate.scores_json["overall"] == 0.72
-    assert candidate.retrieval_refs_json == {"refs": ["ref-leadership-1"]}
+    # Each round's turns are persisted under its own round id.
+    design_turns = await TurnRepository(db).list_for_round(design.id)
+    assert [t.seq for t in design_turns] == [0, 1]
+    assert design_turns[1].scores_json["overall"] == 0.7
+    assert design_turns[1].retrieval_refs_json == {"refs": ["dp-requirements-1"]}
 
+    # Exactly one cross-round report row, carrying the per-round breakdown + overall score.
     report = await ReportRepository(db).get_by_session(session_id)
     assert report is not None
     assert report.overall_band == "lean hire"
     assert report.strengths_json == {"items": ["ownership"]}
+    assert report.per_competency_json["overall_score"] == 0.71
+    assert [r["round_type"] for r in report.per_competency_json["rounds"]] == [
+        "system_design",
+        "hr",
+    ]
 
     interview = await db.get(InterviewSession, session_id)
     assert interview is not None

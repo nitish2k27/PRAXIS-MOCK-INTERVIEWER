@@ -61,6 +61,21 @@ exists, verified live:
 - The Phase-2 `VoiceTest` screen + its dashboard link were removed; the WS endpoint now
   requires a screened `session_id`, so the standalone voice test no longer applies.
 
-## Phase 4 — NEXT
-Not started. Multi-round funnel UI (round transitions, system-design round) follows the
-Phase 4 backend. Do not build ahead of it.
+## Phase 4 — DONE (multi-round funnel UI)
+The interview + report screens went multi-round, mirroring the Phase-4 backend controller.
+- `lib/wsMessages.ts` — added `RoundTransitionMsg`; `StateUpdateMsg` gained `round_type`/
+  `round_index`/`total_rounds`/`session_complete`. `lib/voiceClient.ts` — handles
+  `round_transition`; new `onRound`/`onRoundTransition`/`onSessionComplete` callbacks (completion
+  now keys off `session_complete`, not a single round).
+- `screens/Interview.tsx` — top-bar "Round X of N · <Label>" chip, a round-transition banner, and a
+  session-complete banner linking to the report; on completion it invalidates the report/session/
+  sessions queries.
+- `components/RoundSection.tsx` (new) — one round's collapsible breakdown (score, band, rubric
+  dimensions with evidence, transcript). `components/ReportView.tsx` — overall band/score +
+  cross-round summary + per-round `RoundSection`s. `lib/bands.ts` holds the shared band→style map.
+- `lib/api.ts` — `Report` type is now cross-round (`rounds: RoundReport[]` + `overall_score`);
+  `SessionDetail.tsx` heading → "Interview report".
+
+## Phase 5 — NEXT
+Not started. The coding round UI (Monaco `CodePanel` wired over WS, run-against-tests feedback)
+follows the Phase 5 backend. Do not build ahead of it.

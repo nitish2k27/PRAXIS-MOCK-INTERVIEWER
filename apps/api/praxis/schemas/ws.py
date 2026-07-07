@@ -78,19 +78,37 @@ class InterviewerTextOut(BaseModel):
     final: bool = True  # partial vs. final interviewer transcript line
 
 
+class RoundTransitionOut(BaseModel):
+    """Announces the controller advancing to a new round (Phase 4), before its opening question."""
+
+    type: Literal["round_transition"] = "round_transition"
+    round_type: str
+    round_label: str
+    round_index: int  # 0-based index into the round plan
+    total_rounds: int
+    intro: str = ""
+
+
 class StateUpdateOut(BaseModel):
     type: Literal["state_update"] = "state_update"
     status: Literal["idle", "listening", "thinking", "speaking"]
     transcript: str | None = None  # last finalized candidate transcript, if any
     latency: TurnLatency | None = None
-    # Interview/round signals (Phase 3). `scores` is the rubric breakdown for a scored answer;
-    # `round_complete` flips true on the closing turn and `round_score` carries the aggregate.
+    # Interview/round signals. `scores` is the rubric breakdown for a scored answer;
+    # `round_complete` flips true when a round finishes and `round_score` carries its aggregate.
     intent: str | None = None
     scores: dict[str, Any] | None = None
     round_complete: bool = False
     round_score: float | None = None
+    # Multi-round controller signals (Phase 4): which round is live and whether the whole session
+    # (all planned rounds) is done. The SPA renders "Round {round_index+1} of {total_rounds}".
+    round_type: str | None = None
+    round_index: int | None = None
+    total_rounds: int | None = None
+    session_complete: bool = False
 
 
 ServerMessage = Annotated[
-    TtsChunkOut | InterviewerTextOut | StateUpdateOut, Field(discriminator="type")
+    TtsChunkOut | InterviewerTextOut | StateUpdateOut | RoundTransitionOut,
+    Field(discriminator="type"),
 ]

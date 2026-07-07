@@ -49,7 +49,7 @@ export default function SessionDetail({ user: _user }: { user: Me }) {
 
         {completed && (
           <section>
-            <h2 className="text-2xl font-semibold mb-6">HR round report</h2>
+            <h2 className="text-2xl font-semibold mb-6">Interview report</h2>
             {report.isLoading && (
               <div className="text-slate-500">Loading report…</div>
             )}

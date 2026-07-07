@@ -77,6 +77,9 @@ class Settings(BaseSettings):
     chroma_collection_hr_questions: str = "hr_questions"
     chroma_collection_company_styles: str = "company_styles"
     chroma_collection_concept_refs: str = "concept_refs"
+    # System-design round corpora (Phase 4): scenarios to pose + grounding refs per dimension.
+    chroma_collection_design_scenarios: str = "design_scenarios"
+    chroma_collection_design_patterns: str = "design_patterns"
 
     # Retrieval — hybrid search + rerank (Phase 3). Dense (bge + Chroma) and sparse (BM25)
     # candidate lists are fused with Reciprocal Rank Fusion, then reranked. No magic numbers
@@ -93,6 +96,14 @@ class Settings(BaseSettings):
     probe_depth_max: int = 2
     round_advance_threshold: float = 0.55  # mean score below this keeps probing/asking
     time_budget_min: int = 20
+
+    # Round controller — top-level multi-round funnel (Phase 4). The round plan is the
+    # canonical `round_order` intersected with the profile's rounds and `enabled_rounds`;
+    # `round_gate_threshold` is the round score at/above which the controller advances (below
+    # it early-exits to the final report). All sequencing/gating lives in conditional edges.
+    round_order: list[str] = Field(default_factory=lambda: ["coding", "system_design", "hr"])
+    enabled_rounds: list[str] = Field(default_factory=lambda: ["system_design", "hr"])
+    round_gate_threshold: float = 0.4
 
     # Scoring backend selector (Phase 3 = "prompted"; Phase 6 swaps to "lora").
     scorer_backend: str = "prompted"

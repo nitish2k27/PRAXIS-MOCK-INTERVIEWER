@@ -26,6 +26,9 @@ CORPUS_FILES: dict[str, str] = {
     "hr_questions.jsonl": settings.chroma_collection_hr_questions,
     "company_styles.jsonl": settings.chroma_collection_company_styles,
     "concept_refs.jsonl": settings.chroma_collection_concept_refs,
+    # System-design round (Phase 4): scenarios to pose + grounding refs per design dimension.
+    "design_scenarios.jsonl": settings.chroma_collection_design_scenarios,
+    "design_patterns.jsonl": settings.chroma_collection_design_patterns,
 }
 
 
