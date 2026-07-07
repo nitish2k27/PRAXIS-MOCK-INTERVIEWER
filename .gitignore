@@ -31,6 +31,9 @@ ml/datasets/*
 *.ckpt
 *.safetensors
 *.bin
+*.onnx
+*.onnx.json
+models/
 
 # Databases
 *.sqlite
