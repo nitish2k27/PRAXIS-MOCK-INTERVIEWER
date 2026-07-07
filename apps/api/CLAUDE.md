@@ -72,8 +72,38 @@ are config-flag swaps only, not built); adapters injected via FastAPI deps so te
 fakes; voice config in `config.py` + `.env`. CPU-only runtime here → `STT_MODEL_SIZE=base.en`
 in `.env` (model swap is config-only). No Redis state restore yet (Phase 3+).
 
-## Phase 3 — NEXT (HR round end-to-end)
-Not started. Replace the placeholder WS responder with the per-round LangGraph loop
-(Planner → Ask → Evaluator → Router → Probe), turn-intent handling, hybrid retrieval +
-reranker, prompted rubric scoring, and report synthesis. Do not build ahead of it. New
-module → test; new adapter → interface + fake.
+## Phase 3 — DONE (HR round end-to-end)
+The placeholder WS responder is replaced by the real per-round LangGraph loop. What exists:
+1. **Retrieval** — `retrieval/chroma_store.py` (`ChromaStore`/`ChromaDBStore`/`FakeChromaStore`,
+   embedding-agnostic, executor-offloaded), `retrieval/rerank.py` (`RerankAdapter`/`BgeReranker`/
+   `FakeReranker`, honors `rerank_enabled`), `retrieval/hybrid.py` (`HybridRetriever`:
+   dense⊕BM25 via RRF → rerank, `where` filters + `exclude_ids` anti-repetition).
+   `retrieval/ingest.py` is the idempotent CLI loading `ml/corpora/*.jsonl`.
+2. **Scoring** — `scoring/rubrics.py` (`Rubric`/`HR_RUBRIC`; aggregation + company-weight
+   resolution here) and `scoring/scorer.py` (`ScorerAdapter`/`PromptedScorer`/`FakeScorer`).
+   Rubric numbers come from the scorer, NEVER from an interviewer node. `lora_client.py` is a
+   Phase-6 stub behind the same interface.
+3. **Graph** — `schemas/state.py` is the ONE `GraphState`. `orchestrator/nodes.py` holds the
+   nodes (intent/clarify/evaluate/plan/probe/report) + the conditional-edge gates;
+   `orchestrator/graph.py` has `build_interview_graph` (+`MemorySaver`) and
+   `InterviewEngine.start`/`.process_turn`. `orchestrator/bootstrap.py` seeds the initial state
+   from a screened session. `rounds/hr.py` is the data-driven `RoundConfig`.
+4. **Reports** — `reports/synthesize.py` (`ReportSynthesizer`, LLM, state-only) +
+   `reports/persist.py` (round+turns+report via the new Round/Turn/Report repos; tables already
+   existed). `GET /sessions/{id}/report` serves report + transcript.
+5. **WS** — `ws/handlers.py` `VoiceSession` now drives the engine: `/ws/session?session_id=`
+   (cookie auth), opening question on connect, one graph turn per utterance, `state_update`
+   carries scores + round status, persistence on round completion. Barge-in / latency machinery
+   unchanged.
+
+Locked Phase-3 decisions: deps `chromadb` + `rank-bm25` only (docs/02 §5); NO Redis — graph
+state is in-memory per WS connection via `MemorySaver` keyed by `session_id`, persisted to
+Postgres on completion (NFR-10 reconnect deferred); turn-processor + checkpointer graph model;
+curated HR corpus under `ml/corpora/`. Config knobs (retrieval N/RRF k/rerank toggle, loop
+thresholds, band thresholds, scorer backend) are in `config.py` + `.env`. New module → test;
+new adapter → interface + fake.
+
+## Phase 4 — NEXT (round controller + system-design round)
+Not started. Add the top-level round-controller LangGraph state machine, a system-design
+`RoundConfig` (design-pattern corpus) reusing this engine, and cross-round report synthesis.
+Do not build ahead of it.

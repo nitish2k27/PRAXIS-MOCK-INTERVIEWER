@@ -1,17 +1,16 @@
 """WebSocket voice loop for the live interview session.
 
-The handler stays thin: `session_endpoint` accepts the socket and hands it to
-`VoiceSession`, which runs the turn loop against a transport-agnostic interface so it can
-be tested without a real socket. The loop is:
+The handler stays thin: `session_endpoint` authenticates, loads the screened session into the
+initial `GraphState`, and hands the socket to `VoiceSession`, which runs the turn loop against a
+transport-agnostic interface so it can be tested without a real socket. The loop is:
 
-    audio_chunk → VAD → (end-of-turn) STT finalize → responder → stream tts_chunk
+    open round (speak opening question)
+    audio_chunk → VAD → (end-of-turn) STT finalize → engine.process_turn → stream tts_chunk
 
-with barge-in (candidate speech during TTS cancels in-flight synthesis within
-`bargein_cancel_ms`, NFR-4, and never talks over the candidate, NFR-7) and per-turn
-latency instrumentation (NFR-1 legs, logged per NFR-21).
-
-The responder is a Phase-2 placeholder — an echo plus one LLM call. Phase 3 replaces it
-with the LangGraph round loop; the rest of this machinery stays.
+The interview logic lives entirely in the LangGraph engine (Phase 3); this file owns only
+transport, turn-taking, barge-in (candidate speech during TTS cancels in-flight synthesis within
+`bargein_cancel_ms`, NFR-4, and never talks over the candidate, NFR-7), per-turn latency
+instrumentation (NFR-1 legs, logged per NFR-21), and persistence on round completion.
 """
 
 from __future__ import annotations
@@ -19,13 +18,22 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+from collections.abc import Awaitable, Callable
 from time import perf_counter
 from typing import Any, Protocol
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, TypeAdapter
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from praxis.orchestrator.llm import LLMAdapter, get_llm
+from praxis.auth.cookies import ACCESS_COOKIE
+from praxis.auth.jwt import TokenError, decode_token
+from praxis.db.models import CompanyProfile, InterviewSession, User
+from praxis.db.session import SessionLocal
+from praxis.orchestrator.bootstrap import initial_state_from_session
+from praxis.orchestrator.graph import InterviewEngine, get_interview_engine
+from praxis.reports.persist import persist_completed_round
+from praxis.schemas.state import GraphState
 from praxis.schemas.ws import (
     AudioChunkIn,
     ClientMessage,
@@ -45,16 +53,7 @@ router = APIRouter()
 
 _client_adapter: TypeAdapter[AudioChunkIn | ControlIn] = TypeAdapter(ClientMessage)
 
-_RESPONDER_SYSTEM = (
-    "You are a friendly mock interviewer in a spoken interview. "
-    "Keep replies to one short, natural sentence."
-)
-
-
-class _Reply(BaseModel):
-    """Placeholder responder output (Phase 2). Phase 3 supersedes this with the graph."""
-
-    reply: str
+OnComplete = Callable[[GraphState], Awaitable[None]]
 
 
 class Transport(Protocol):
@@ -66,7 +65,7 @@ class Transport(Protocol):
 
 
 class VoiceSession:
-    """One live spoken interview turn loop over a single connection."""
+    """One live spoken interview turn loop over a single connection, driven by the graph."""
 
     def __init__(
         self,
@@ -75,7 +74,9 @@ class VoiceSession:
         stt: STTAdapter,
         vad: VADAdapter,
         tts: TTSAdapter,
-        llm: LLMAdapter,
+        engine: InterviewEngine,
+        initial_state: GraphState,
+        on_complete: OnComplete | None = None,
         bargein_cancel_ms: int | None = None,
         latency_ceiling_ms: int | None = None,
     ) -> None:
@@ -85,21 +86,23 @@ class VoiceSession:
         self._stt = stt
         self._vad = vad
         self._tts = tts
-        self._llm = llm
+        self._engine = engine
+        self._initial_state = initial_state
+        self._session_id = initial_state.session_id
+        self._on_complete = on_complete
         self._bargein_cancel_ms = bargein_cancel_ms or settings.bargein_cancel_ms
         self._latency_ceiling_ms = latency_ceiling_ms or settings.latency_ceiling_ms
 
         self._status: str = "idle"
         self._buffer = b""
-        self._last_reply = ""
+        self._complete = False
         self._speak_task: asyncio.Task[None] | None = None
 
     async def run(self) -> None:
-        self._status = "listening"
         self._vad.reset()
-        await self._send(StateUpdateOut(status="listening"))
         try:
-            while True:
+            await self._open()
+            while not self._complete:
                 raw = await self._transport.receive_json()
                 message = _client_adapter.validate_python(raw)
                 if isinstance(message, ControlIn):
@@ -111,12 +114,22 @@ class VoiceSession:
         finally:
             await self._drain_speak()
 
+    # --- round open ---------------------------------------------------------------------
+
+    async def _open(self) -> None:
+        # Speak the opening question synchronously: the candidate cannot answer until they have
+        # heard it, so there is nothing to barge in on yet, and this keeps the turn loop simple.
+        self._status = "thinking"
+        state = await self._engine.start(self._initial_state)
+        await self._transport_send(InterviewerTextOut(text=state.pending_utterance))
+        self._status = "speaking"
+        await self._speak(state, timing=None)
+
     # --- inbound handling ---------------------------------------------------------------
 
     async def _handle_audio(self, message: AudioChunkIn) -> None:
         result = await self._vad.process(message.audio)
         if self._status == "speaking":
-            # Barge-in: candidate speech while we talk cancels TTS and reopens the turn.
             if result.is_speech:
                 await self._barge_in()
                 self._buffer = message.audio
@@ -126,78 +139,96 @@ class VoiceSession:
                 await self._handle_turn()
 
     async def _handle_control(self, message: ControlIn) -> None:
-        # Phase 2 wires only `skip` (drop current speech, reopen the turn); `repeat`,
-        # `pause`, and `resume` are accepted but handled in Phase 3.
+        # `skip` drops current speech and reopens the turn; other actions land in a later phase.
         if message.action == "skip":
             await self._cancel_speech()
             self._reset_turn()
-            await self._send(StateUpdateOut(status="listening"))
+            await self._transport_send(StateUpdateOut(status="listening"))
 
     # --- turn handling ------------------------------------------------------------------
 
     async def _handle_turn(self) -> None:
         t_end = perf_counter()
         self._status = "thinking"
-        await self._send(StateUpdateOut(status="thinking"))
+        await self._transport_send(StateUpdateOut(status="thinking"))
 
         transcript = await self._stt.transcribe(self._buffer, is_final=True)
         t_stt = perf_counter()
 
-        reply = await self._respond(transcript.text)
+        state = await self._engine.process_turn(self._session_id, transcript.text)
         t_reason = perf_counter()
-        self._last_reply = reply
 
-        await self._send(InterviewerTextOut(text=reply))
+        if state.round_complete and self._on_complete is not None:
+            await self._on_complete(state)
+
+        await self._transport_send(InterviewerTextOut(text=state.pending_utterance))
         self._status = "speaking"
         self._buffer = b""
         self._vad.reset()
         self._speak_task = asyncio.create_task(
-            self._speak(
-                reply, transcript=transcript.text, t_end=t_end, t_stt=t_stt, t_reason=t_reason
-            )
+            self._speak(state, timing=(t_end, t_stt, t_reason), transcript=transcript.text)
         )
 
-    async def _respond(self, transcript: str) -> str:
-        result = await self._llm.complete_json(
-            prompt=(
-                f"The candidate just said: {transcript!r}.\n"
-                'Reply as a JSON object of the form {"reply": "<one short spoken sentence>"}.'
-            ),
-            schema=_Reply,
-            system=_RESPONDER_SYSTEM,
-        )
-        return f"You said: {transcript}. {result.reply}".strip()
+    # --- speaking -----------------------------------------------------------------------
 
     async def _speak(
-        self, text: str, *, transcript: str, t_end: float, t_stt: float, t_reason: float
+        self,
+        state: GraphState,
+        *,
+        timing: tuple[float, float, float] | None,
+        transcript: str | None = None,
     ) -> None:
         seq = 0
         try:
-            async for chunk in self._tts.synthesize(text):
+            async for chunk in self._tts.synthesize(state.pending_utterance):
                 if seq == 0:
-                    # First byte is ready: record the latency before emitting any audio so
-                    # the "speaking" state (and its breakdown) is reported even if a
-                    # barge-in cancels us immediately after.
-                    now = perf_counter()
-                    latency = TurnLatency(
-                        stt_finalize_ms=(t_stt - t_end) * 1000,
-                        reasoning_ms=(t_reason - t_stt) * 1000,
-                        tts_first_byte_ms=(now - t_reason) * 1000,
-                        total_ms=(now - t_end) * 1000,
-                    )
-                    self._log_latency(latency)
-                    await self._send(
-                        StateUpdateOut(status="speaking", transcript=transcript, latency=latency)
-                    )
-                await self._send(TtsChunkOut(audio=chunk, seq=seq))
+                    await self._send_speaking_update(state, timing, transcript)
+                await self._transport_send(TtsChunkOut(audio=chunk, seq=seq))
                 seq += 1
         except asyncio.CancelledError:
-            # Barge-in / skip cut us off mid-sentence; stay silent (NFR-7).
-            raise
+            raise  # barge-in / skip cut us off; stay silent (NFR-7)
         else:
-            # Finished speaking naturally; reopen the floor.
+            await self._finish_speaking(state)
+
+    async def _send_speaking_update(
+        self,
+        state: GraphState,
+        timing: tuple[float, float, float] | None,
+        transcript: str | None,
+    ) -> None:
+        latency: TurnLatency | None = None
+        if timing is not None:
+            t_end, t_stt, t_reason = timing
+            now = perf_counter()
+            latency = TurnLatency(
+                stt_finalize_ms=(t_stt - t_end) * 1000,
+                reasoning_ms=(t_reason - t_stt) * 1000,
+                tts_first_byte_ms=(now - t_reason) * 1000,
+                total_ms=(now - t_end) * 1000,
+            )
+            self._log_latency(latency)
+        await self._transport_send(
+            StateUpdateOut(
+                status="speaking",
+                transcript=transcript,
+                latency=latency,
+                intent=state.last_intent,
+                scores=state.last_score if state.should_score else None,
+                round_complete=state.round_complete,
+                round_score=state.round_score,
+            )
+        )
+
+    async def _finish_speaking(self, state: GraphState) -> None:
+        if state.round_complete:
+            self._complete = True
+            self._status = "idle"
+            await self._transport_send(
+                StateUpdateOut(status="idle", round_complete=True, round_score=state.round_score)
+            )
+        else:
             self._reset_turn()
-            await self._send(StateUpdateOut(status="listening"))
+            await self._transport_send(StateUpdateOut(status="listening"))
 
     # --- speech control -----------------------------------------------------------------
 
@@ -205,7 +236,7 @@ class VoiceSession:
         await self._cancel_speech()
         self._status = "listening"
         self._vad.reset()
-        await self._send(StateUpdateOut(status="listening"))
+        await self._transport_send(StateUpdateOut(status="listening"))
 
     async def _cancel_speech(self) -> None:
         task = self._speak_task
@@ -213,7 +244,6 @@ class VoiceSession:
             return
         task.cancel()
         try:
-            # Bound the wait to the barge-in budget (NFR-4).
             await asyncio.wait_for(task, timeout=self._bargein_cancel_ms / 1000)
         except (asyncio.CancelledError, TimeoutError):
             pass
@@ -224,7 +254,6 @@ class VoiceSession:
         task = self._speak_task
         if task is None or task.done():
             return
-        # Connection teardown: let the in-flight speech finish; ignore send failures.
         with contextlib.suppress(Exception):
             await task
 
@@ -244,18 +273,57 @@ class VoiceSession:
                 self._latency_ceiling_ms,
             )
 
-    async def _send(self, message: BaseModel) -> None:
+    async def _transport_send(self, message: BaseModel) -> None:
         await self._transport.send_json(message.model_dump(mode="json"))
 
 
+# --- endpoint ---------------------------------------------------------------------------
+
+
+async def _authenticate(websocket: WebSocket, db: AsyncSession) -> User | None:
+    token = websocket.cookies.get(ACCESS_COOKIE)
+    if not token:
+        return None
+    try:
+        payload = decode_token(token, "access")
+    except TokenError:
+        return None
+    user = await db.get(User, payload["sub"])
+    return user
+
+
+async def _persist(state: GraphState) -> None:
+    async with SessionLocal() as session:
+        await persist_completed_round(session, state)
+        await session.commit()
+
+
 @router.websocket("/ws/session")
-async def session_endpoint(websocket: WebSocket) -> None:
+async def session_endpoint(websocket: WebSocket, session_id: str = Query(...)) -> None:
+    async with SessionLocal() as db:
+        user = await _authenticate(websocket, db)
+        if user is None:
+            await websocket.close(code=1008)
+            return
+        interview = await db.get(InterviewSession, session_id)
+        if interview is None or interview.user_id != user.id:
+            await websocket.close(code=1008)
+            return
+        profile = (
+            await db.get(CompanyProfile, interview.company_profile_id)
+            if interview.company_profile_id
+            else None
+        )
+        initial_state = initial_state_from_session(interview, profile)
+
     await websocket.accept()
     session = VoiceSession(
         transport=websocket,
         stt=get_stt(),
         vad=get_vad(),
         tts=get_tts(),
-        llm=get_llm(),
+        engine=get_interview_engine(),
+        initial_state=initial_state,
+        on_complete=_persist,
     )
     await session.run()

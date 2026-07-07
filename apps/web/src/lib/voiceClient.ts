@@ -10,7 +10,12 @@ import {
   int16ToFloat,
   rms,
 } from "./audio";
-import type { ControlAction, ServerMessage, TurnLatency } from "./wsMessages";
+import type {
+  ControlAction,
+  RubricScores,
+  ServerMessage,
+  TurnLatency,
+} from "./wsMessages";
 
 const TARGET_SAMPLE_RATE = 16000; // backend audio_sample_rate
 const TTS_SAMPLE_RATE = 22050; // backend tts_sample_rate
@@ -19,8 +24,8 @@ const FRAME_SIZE = 4096; // ScriptProcessor buffer (samples)
 
 const WS_BASE = import.meta.env.VITE_WS_URL ?? "ws://localhost:8000";
 
-export function sessionWsUrl(): string {
-  return `${WS_BASE}/ws/session`;
+export function sessionWsUrl(sessionId: string): string {
+  return `${WS_BASE}/ws/session?session_id=${encodeURIComponent(sessionId)}`;
 }
 
 export type VoiceStatus =
@@ -31,12 +36,15 @@ export type VoiceStatus =
   | "speaking"
   | "error";
 
-export type { TurnLatency };
+export type { TurnLatency, RubricScores };
 
 export interface VoiceClientCallbacks {
   onStatus?: (status: VoiceStatus) => void;
   onLatency?: (latency: TurnLatency) => void;
   onInterviewerText?: (text: string) => void;
+  onTranscript?: (text: string) => void;
+  onScores?: (scores: RubricScores) => void;
+  onRoundComplete?: (roundScore: number | null) => void;
   onError?: (message: string) => void;
 }
 
@@ -131,6 +139,9 @@ export class VoiceClient {
         this.speaking = msg.status === "speaking";
         this.cb.onStatus?.(msg.status);
         if (msg.latency) this.cb.onLatency?.(msg.latency);
+        if (msg.transcript) this.cb.onTranscript?.(msg.transcript);
+        if (msg.scores) this.cb.onScores?.(msg.scores);
+        if (msg.round_complete) this.cb.onRoundComplete?.(msg.round_score);
         break;
     }
   }

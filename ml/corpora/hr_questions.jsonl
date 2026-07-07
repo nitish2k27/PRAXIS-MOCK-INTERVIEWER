@@ -1,0 +1,35 @@
+{"id": "hr-teamwork-1", "text": "Tell me about a time you had a conflict with a teammate. How did you handle it and what was the outcome?", "competency": "teamwork", "difficulty": "medium", "archetype": "any"}
+{"id": "hr-teamwork-2", "text": "Describe a situation where you had to work with someone whose working style was very different from yours.", "competency": "teamwork", "difficulty": "medium", "archetype": "any"}
+{"id": "hr-teamwork-3", "text": "Give an example of a time you helped a struggling teammate meet a deadline.", "competency": "teamwork", "difficulty": "easy", "archetype": "startup-pragmatic"}
+{"id": "hr-leadership-1", "text": "Tell me about a time you led a project or initiative. What did you do and how did it turn out?", "competency": "leadership", "difficulty": "medium", "archetype": "any"}
+{"id": "hr-leadership-2", "text": "Describe a moment when you had to influence a decision without having formal authority.", "competency": "leadership", "difficulty": "hard", "archetype": "faang-structured"}
+{"id": "hr-leadership-3", "text": "Tell me about a time you mentored someone. What approach did you take?", "competency": "leadership", "difficulty": "medium", "archetype": "enterprise-behavioral"}
+{"id": "hr-ownership-1", "text": "Tell me about a time you took ownership of a problem that was not strictly your responsibility.", "competency": "ownership", "difficulty": "medium", "archetype": "faang-structured"}
+{"id": "hr-ownership-2", "text": "Describe a project you saw through from start to finish despite obstacles.", "competency": "ownership", "difficulty": "medium", "archetype": "any"}
+{"id": "hr-ownership-3", "text": "Tell me about a commitment you made that turned out to be harder than expected. What did you do?", "competency": "ownership", "difficulty": "hard", "archetype": "startup-pragmatic"}
+{"id": "hr-conflict-1", "text": "Tell me about a time you disagreed with your manager. How did you approach it?", "competency": "conflict-resolution", "difficulty": "medium", "archetype": "any"}
+{"id": "hr-conflict-2", "text": "Describe a situation where you had to give difficult feedback to a peer.", "competency": "conflict-resolution", "difficulty": "hard", "archetype": "enterprise-behavioral"}
+{"id": "hr-failure-1", "text": "Tell me about a time you failed at something. What did you learn?", "competency": "learning-from-failure", "difficulty": "medium", "archetype": "any"}
+{"id": "hr-failure-2", "text": "Describe a decision you made that you later regretted. What would you do differently?", "competency": "learning-from-failure", "difficulty": "hard", "archetype": "faang-structured"}
+{"id": "hr-failure-3", "text": "Tell me about a time you received critical feedback. How did you respond?", "competency": "learning-from-failure", "difficulty": "easy", "archetype": "any"}
+{"id": "hr-ambiguity-1", "text": "Tell me about a time you had to make progress with unclear or incomplete requirements.", "competency": "dealing-with-ambiguity", "difficulty": "hard", "archetype": "startup-pragmatic"}
+{"id": "hr-ambiguity-2", "text": "Describe a situation where priorities changed suddenly. How did you adapt?", "competency": "dealing-with-ambiguity", "difficulty": "medium", "archetype": "any"}
+{"id": "hr-deadline-1", "text": "Tell me about a time you were under significant time pressure. How did you manage it?", "competency": "time-management", "difficulty": "medium", "archetype": "any"}
+{"id": "hr-deadline-2", "text": "Describe how you prioritize when you have more work than time.", "competency": "time-management", "difficulty": "easy", "archetype": "startup-pragmatic"}
+{"id": "hr-stakeholder-1", "text": "Tell me about a time you had to manage expectations across multiple stakeholders.", "competency": "stakeholder-management", "difficulty": "hard", "archetype": "enterprise-behavioral"}
+{"id": "hr-stakeholder-2", "text": "Describe a time you had to say no to a request from an important stakeholder.", "competency": "stakeholder-management", "difficulty": "hard", "archetype": "enterprise-behavioral"}
+{"id": "hr-communication-1", "text": "Tell me about a time you had to explain a complex technical concept to a non-technical audience.", "competency": "communication", "difficulty": "medium", "archetype": "any"}
+{"id": "hr-communication-2", "text": "Describe a situation where a miscommunication caused a problem. How did you fix it?", "competency": "communication", "difficulty": "medium", "archetype": "any"}
+{"id": "hr-initiative-1", "text": "Tell me about a time you identified an improvement and drove it without being asked.", "competency": "initiative", "difficulty": "medium", "archetype": "faang-structured"}
+{"id": "hr-initiative-2", "text": "Describe something you built or changed that went beyond your assigned scope.", "competency": "initiative", "difficulty": "medium", "archetype": "startup-pragmatic"}
+{"id": "hr-customer-1", "text": "Tell me about a time you went out of your way to improve a user's or customer's experience.", "competency": "customer-focus", "difficulty": "medium", "archetype": "any"}
+{"id": "hr-customer-2", "text": "Describe a time you used customer feedback to change a product or decision.", "competency": "customer-focus", "difficulty": "medium", "archetype": "startup-pragmatic"}
+{"id": "hr-motivation-1", "text": "What motivates you in your work, and how does that show up day to day?", "competency": "motivation", "difficulty": "easy", "archetype": "any"}
+{"id": "hr-motivation-2", "text": "Why are you interested in this role and this company specifically?", "competency": "motivation", "difficulty": "easy", "archetype": "any"}
+{"id": "hr-growth-1", "text": "Tell me about a skill you deliberately developed over the last year. How did you go about it?", "competency": "growth-mindset", "difficulty": "easy", "archetype": "any"}
+{"id": "hr-growth-2", "text": "Where do you want to grow next, and what are you doing to get there?", "competency": "growth-mindset", "difficulty": "easy", "archetype": "enterprise-behavioral"}
+{"id": "hr-pressure-1", "text": "Describe the most stressful work situation you have faced and how you got through it.", "competency": "resilience", "difficulty": "medium", "archetype": "any"}
+{"id": "hr-tradeoff-1", "text": "Tell me about a time you had to make a tradeoff between speed and quality.", "competency": "judgment", "difficulty": "hard", "archetype": "startup-pragmatic"}
+{"id": "hr-tradeoff-2", "text": "Describe a decision you made with limited data. How did you reason about it?", "competency": "judgment", "difficulty": "hard", "archetype": "faang-structured"}
+{"id": "hr-collab-1", "text": "Tell me about a cross-functional project you contributed to. What was your role?", "competency": "collaboration", "difficulty": "medium", "archetype": "enterprise-behavioral"}
+{"id": "hr-collab-2", "text": "Describe a time you had to build consensus among people who disagreed.", "competency": "collaboration", "difficulty": "hard", "archetype": "any"}

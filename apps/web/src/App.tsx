@@ -1,10 +1,10 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { useMe } from "./lib/api";
 import Dashboard from "./screens/Dashboard";
+import Interview from "./screens/Interview";
 import NewInterview from "./screens/NewInterview";
 import SessionDetail from "./screens/SessionDetail";
 import SignIn from "./screens/SignIn";
-import VoiceTest from "./screens/VoiceTest";
 
 export default function App() {
   const me = useMe();
@@ -32,8 +32,8 @@ export default function App() {
         }
       />
       <Route
-        path="/voice-test"
-        element={me.data ? <VoiceTest user={me.data} /> : <Navigate to="/" />}
+        path="/sessions/:id/interview"
+        element={me.data ? <Interview user={me.data} /> : <Navigate to="/" />}
       />
       <Route path="*" element={<Navigate to="/" />} />
     </Routes>

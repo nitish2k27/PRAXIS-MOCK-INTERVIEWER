@@ -160,6 +160,39 @@ export function useSession(id: string) {
   });
 }
 
+export type CompetencyReport = {
+  name: string;
+  score: number | null;
+  evidence: string;
+};
+
+export type TranscriptTurn = {
+  seq: number;
+  speaker: "interviewer" | "candidate";
+  text: string | null;
+  intent: string | null;
+  scores: Record<string, unknown> | null;
+};
+
+export type Report = {
+  session_id: string;
+  overall_band: string;
+  round_score: number | null;
+  per_competency: CompetencyReport[];
+  strengths: string[];
+  gaps: string[];
+  remediation: string[];
+  transcript: TranscriptTurn[];
+};
+
+export function useReport(id: string, enabled: boolean) {
+  return useQuery<Report>({
+    queryKey: ["report", id],
+    queryFn: () => apiFetch<Report>(`/sessions/${id}/report`),
+    enabled: Boolean(id) && enabled,
+  });
+}
+
 export function loginUrl(): string {
   return `${API}/auth/google/login`;
 }

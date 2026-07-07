@@ -45,6 +45,22 @@ exists, verified live:
   §10).
 - Server is source of truth; no browser storage of app data; no Monaco / report UI yet.
 
-## Phase 3 — NEXT
-Not started. The real interview UI (live round flow, two-way interaction, report views)
-comes with the Phase 3 backend round loop. Do not build ahead of it.
+## Phase 3 — DONE (real interview UI + report)
+- `screens/Interview.tsx` (route `/sessions/:id/interview`) — connects to the session-scoped
+  WS (`sessionWsUrl(sessionId)`), shows listening/thinking/speaking state, the running
+  conversation transcript, per-answer rubric chips, and a round-complete banner linking to the
+  report. On completion it invalidates the `report`/`session`/`sessions` queries.
+- `components/ReportView.tsx` — overall band + round score, per-competency with evidence
+  quotes, strengths/gaps/remediation. Rendered on `SessionDetail` when the session is
+  `completed` (fetched via `useReport`). `SessionDetail` also shows a "Start interview" button
+  while not yet completed.
+- `lib/wsMessages.ts` — `StateUpdateMsg` extended with `intent`/`scores`/`round_complete`/
+  `round_score` (+`RubricScores`). `lib/voiceClient.ts` — `sessionWsUrl(sessionId)` now
+  requires the id; new `onTranscript`/`onScores`/`onRoundComplete` callbacks. `lib/api.ts` —
+  `Report` type + `useReport` hook (`GET /sessions/{id}/report`).
+- The Phase-2 `VoiceTest` screen + its dashboard link were removed; the WS endpoint now
+  requires a screened `session_id`, so the standalone voice test no longer applies.
+
+## Phase 4 — NEXT
+Not started. Multi-round funnel UI (round transitions, system-design round) follows the
+Phase 4 backend. Do not build ahead of it.

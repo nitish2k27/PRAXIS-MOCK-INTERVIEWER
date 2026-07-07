@@ -10,9 +10,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from praxis.auth.deps import get_current_user
 from praxis.db.models import InterviewSession, User
+from praxis.db.repositories import ReportRepository, RoundRepository, TurnRepository
 from praxis.db.session import get_session
 
 router = APIRouter(tags=["sessions"])
+
+
+def _items(value: Any) -> list[Any]:
+    """Unwrap a `{"items": [...]}` JSON column (see reports.persist) to a plain list."""
+    if isinstance(value, dict):
+        return list(value.get("items", []))
+    return []
 
 
 def session_detail(s: InterviewSession) -> dict[str, Any]:
@@ -64,3 +72,47 @@ async def get_session_detail(
     if row is None or row.user_id != user.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="session not found")
     return session_detail(row)
+
+
+@router.get("/sessions/{session_id}/report")
+async def get_session_report(
+    session_id: str,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, Any]:
+    """The synthesized report plus the round score and full transcript for the SPA."""
+    row = await session.get(InterviewSession, session_id)
+    if row is None or row.user_id != user.id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="session not found")
+
+    report = await ReportRepository(session).get_by_session(session_id)
+    if report is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="report not ready")
+
+    rounds = await RoundRepository(session).list_for_session(session_id)
+    transcript: list[dict[str, Any]] = []
+    round_score: float | None = None
+    if rounds:
+        round_ = rounds[0]
+        round_score = round_.score
+        for t in await TurnRepository(session).list_for_round(round_.id):
+            transcript.append(
+                {
+                    "seq": t.seq,
+                    "speaker": t.speaker,
+                    "text": t.transcript,
+                    "intent": t.intent,
+                    "scores": t.scores_json,
+                }
+            )
+
+    return {
+        "session_id": session_id,
+        "overall_band": report.overall_band,
+        "round_score": round_score,
+        "per_competency": _items(report.per_competency_json),
+        "strengths": _items(report.strengths_json),
+        "gaps": _items(report.gaps_json),
+        "remediation": _items(report.remediation_json),
+        "transcript": transcript,
+    }

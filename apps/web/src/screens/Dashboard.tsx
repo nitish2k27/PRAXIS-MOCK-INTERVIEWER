@@ -31,12 +31,6 @@ export default function Dashboard({ user }: { user: Me }) {
           >
             Start a new interview
           </Link>
-          <Link
-            to="/voice-test"
-            className="inline-block px-4 py-2 rounded border hover:bg-slate-100"
-          >
-            Voice test
-          </Link>
         </div>
 
         <h2 className="text-lg font-medium mb-3">Your interviews</h2>

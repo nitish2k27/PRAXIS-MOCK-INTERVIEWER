@@ -10,14 +10,45 @@ Claude Code. Keep it accurate; it is the main defense against drift.
 - Requirements & latency targets: `docs/04-functional-nonfunctional-requirements.md`
 
 ## Current phase
-> **Phase 3 — HR round end-to-end (NOT STARTED).** Do not build ahead of this phase.
-> (Update this line every time you start a new phase.)
+> **Phase 4 — Round controller + system-design round (NOT STARTED).** Do not build ahead of
+> this phase. (Update this line every time you start a new phase.)
 >
-> Phase 0, Phase 1, and **Phase 2 (Voice layer) are complete** — summaries below. Phase 3
-> replaces the Phase-2 placeholder WS responder with the real per-round LangGraph loop
-> (Planner → Ask → Evaluator → Router → Probe), turn-intent handling, hybrid retrieval +
-> reranker, prompted rubric scoring, and report synthesis (docs/03). Nothing in Phase 3 is
-> built yet.
+> Phase 0, Phase 1, Phase 2, and **Phase 3 (HR round end-to-end) are complete** — summaries
+> below. Phase 4 adds the top-level round-controller LangGraph state machine (sequences rounds
+> per company profile, gates on round score, early exit), the system-design round (a new
+> `RoundConfig` reusing the Phase-3 engine + design-pattern corpus), and upgrades the report
+> node to true cross-round synthesis. Nothing in Phase 4 is built yet.
+>
+> **Phase 3 — DONE.** A full HR round runs over voice, scored, with a persisted report:
+> - `retrieval/` — `ChromaStore` (chroma_store.py) + `RerankAdapter`/`BgeReranker`
+>   (rerank.py) + `HybridRetriever` (hybrid.py: dense⊕BM25 via RRF → rerank, metadata
+>   filters + anti-repetition), each with a fake. `retrieval/ingest.py` CLI loads
+>   `ml/corpora/*.jsonl` (HR questions, company styles, concept refs) into Chroma.
+> - `scoring/` — `Rubric`/`HR_RUBRIC` (rubrics.py; aggregation lives here) + `ScorerAdapter`/
+>   `PromptedScorer`/`FakeScorer` (scorer.py). Scores come from the scorer, NEVER the
+>   interviewer node; `lora_client.py` stays a Phase-6 stub behind the same interface.
+> - `schemas/state.py` — the ONE `GraphState`. `orchestrator/nodes.py` (intent, clarify,
+>   evaluate, plan, probe, report + the conditional-edge gates) + `orchestrator/graph.py`
+>   (`build_interview_graph` + `MemorySaver` + `InterviewEngine.process_turn`).
+>   `rounds/hr.py` is the data-driven `RoundConfig` (collections, rubric, prompts) so Phase 4
+>   rounds reuse the engine.
+> - `reports/` — `synthesize.py` (LLM, reads state only) + `persist.py` (round+turns+report).
+>   `db/repositories/` gained Round/Turn/Report repos (no schema change — tables existed).
+>   `GET /sessions/{id}/report` serves the report + transcript.
+> - `ws/handlers.py` — the placeholder responder is replaced by the graph: `/ws/session?
+>   session_id=` (cookie-authed) loads the screened session into the initial state, speaks the
+>   opening question, drives one graph turn per utterance, persists on completion.
+> - Web: `screens/Interview.tsx` (live round) + `components/ReportView.tsx` + report render
+>   on `SessionDetail` + "Start interview" wiring. The Phase-2 `VoiceTest` screen was removed
+>   (the real interview screen + session-scoped WS supersede it).
+>
+> Phase 3 decisions (locked, still in force): added deps `chromadb` + `rank-bm25` (docs/02 §5
+> rows); NO Redis — graph state is in-memory per WS connection via `MemorySaver` keyed by
+> `session_id`, persisted to Postgres on completion (NFR-10 reconnect deferred). Graph↔voice =
+> turn-processor + checkpointer (the graph runs to a staged utterance then ends; never blocks
+> on the mic). HR corpus is a curated seed set under `ml/corpora/`. On the CPU-only box NFR-1
+> latency is missed (≥3 model passes/turn) — `rerank_enabled` toggle + lean scorer are the
+> levers; full latency work is Phase 6. Full plan: `docs/05-phase3-plan.md`.
 >
 > **Phase 2 — DONE.** Spoken round-trip infrastructure, verified end-to-end live (mic →
 > VAD → STT → Groq → Piper → playback, with barge-in + latency logging):

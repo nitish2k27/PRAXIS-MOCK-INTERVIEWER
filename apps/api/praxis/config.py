@@ -70,9 +70,38 @@ class Settings(BaseSettings):
     # Screening — company archetype resolution (Phase 1)
     default_company_archetype: str = "faang-structured"
 
-    # Chroma (Phase 1+)
+    # Chroma (Phase 1+). Phase 3 uses a persistent local client for the retrieval corpora.
     chroma_host: str = "localhost"
     chroma_port: int = 8001
+    chroma_persist_dir: str = "./chroma"
+    chroma_collection_hr_questions: str = "hr_questions"
+    chroma_collection_company_styles: str = "company_styles"
+    chroma_collection_concept_refs: str = "concept_refs"
+
+    # Retrieval — hybrid search + rerank (Phase 3). Dense (bge + Chroma) and sparse (BM25)
+    # candidate lists are fused with Reciprocal Rank Fusion, then reranked. No magic numbers
+    # in the retriever: every knob lives here.
+    retrieval_n_dense: int = 10
+    retrieval_n_sparse: int = 10
+    retrieval_n_rerank: int = 5
+    hybrid_rrf_k: int = 60
+    rerank_enabled: bool = True
+    reranker_model: str = "BAAI/bge-reranker-base"
+
+    # Interview loop — per-round LangGraph controls (Phase 3, HR round).
+    max_questions_per_round: int = 6
+    probe_depth_max: int = 2
+    round_advance_threshold: float = 0.55  # mean score below this keeps probing/asking
+    time_budget_min: int = 20
+
+    # Scoring backend selector (Phase 3 = "prompted"; Phase 6 swaps to "lora").
+    scorer_backend: str = "prompted"
+
+    # Report — overall band thresholds on the round score (Phase 3). Deterministic labels;
+    # the LLM only writes the narrative.
+    report_band_strong: float = 0.75
+    report_band_lean: float = 0.55
+    report_band_borderline: float = 0.4
 
     # Voice — STT (faster-whisper, local). Phase 2.
     stt_model_size: str = "small"

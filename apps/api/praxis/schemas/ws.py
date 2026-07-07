@@ -14,7 +14,7 @@ NFR-21).
 from __future__ import annotations
 
 import base64
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, BeforeValidator, Field, PlainSerializer
 
@@ -83,6 +83,12 @@ class StateUpdateOut(BaseModel):
     status: Literal["idle", "listening", "thinking", "speaking"]
     transcript: str | None = None  # last finalized candidate transcript, if any
     latency: TurnLatency | None = None
+    # Interview/round signals (Phase 3). `scores` is the rubric breakdown for a scored answer;
+    # `round_complete` flips true on the closing turn and `round_score` carries the aggregate.
+    intent: str | None = None
+    scores: dict[str, Any] | None = None
+    round_complete: bool = False
+    round_score: float | None = None
 
 
 ServerMessage = Annotated[

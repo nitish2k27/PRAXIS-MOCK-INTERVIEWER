@@ -41,11 +41,22 @@ export type InterviewerTextMsg = {
   final: boolean;
 };
 
+export type RubricScores = {
+  dimensions: Record<string, number>;
+  overall: number;
+  critique: string;
+};
+
 export type StateUpdateMsg = {
   type: "state_update";
   status: SessionStatus;
   transcript: string | null;
   latency: TurnLatency | null;
+  // Interview/round signals (Phase 3).
+  intent: string | null;
+  scores: RubricScores | null;
+  round_complete: boolean;
+  round_score: number | null;
 };
 
 export type ServerMessage = TtsChunkMsg | InterviewerTextMsg | StateUpdateMsg;
